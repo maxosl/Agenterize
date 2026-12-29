@@ -1,14 +1,29 @@
 #!/bin/sh
-# Runs the tests. `tests/run` runs all of them, `tests/run 01 03` only those.
+# Runs the tests, a few files at a time. `tests/run` runs all, `tests/run 01 03` only those.
+# TEST_JOBS sets how many run at once.
 cd "$(dirname "$0")/.." || exit 2
-failed=
+out=$(mktemp -d "${TMPDIR:-/tmp}/platform-run.XXXXXX") || exit 2
+trap 'rm -rf "$out"' EXIT
+trap 'exit 130' INT TERM
 [ $# -gt 0 ] || set -- ''
-for want in "$@"; do
-  for test in tests/"$want"*.sh; do
-    [ "$test" != tests/lib.sh ] || continue
-    printf '\n#### %s\n' "$test"
-    sh "$test" || failed="$failed $test"
-  done
-done
+for want in "$@"; do ls tests/"$want"*.sh 2>/dev/null; done | grep -v "/lib.sh$" | sort -u >"$out/list"
+[ -s "$out/list" ] || { echo "No such test" >&2; exit 2; }
+
+running=0
+while IFS= read -r test; do
+  name=$(basename "$test" .sh)
+  (sh "$test" >"$out/$name.log" 2>&1; echo $? >"$out/$name.code") &
+  running=$((running + 1))
+  if [ "$running" -ge "${TEST_JOBS:-4}" ]; then wait; running=0; fi
+done <"$out/list"
+wait
+
+failed=
+while IFS= read -r test; do
+  name=$(basename "$test" .sh)
+  printf '\n#### %s\n' "$test"
+  cat "$out/$name.log"
+  [ "$(cat "$out/$name.code" 2>/dev/null)" = 0 ] || failed="$failed $test"
+done <"$out/list"
 [ -z "$failed" ] || { printf '\nFailed:%s\n' "$failed"; exit 1; }
 printf '\nAll tests passed\n'

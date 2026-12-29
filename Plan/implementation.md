@@ -61,6 +61,12 @@ Settled while building. The first three were asked and answered on 29 December 2
 16. **The `documentation` setting at the base decides what is code,** in "touches code" and in the code version. A branch can't exempt its own changes. A changed setting takes effect once it is on the main branch.
 17. **While `project/settings` can't be read, `guard` allows only an edit to that file.** Otherwise a typo in it would also block its own correction.
 18. **`AGENTS.md` and `CLAUDE.md` are the platform's own files too,** so they aren't code whatever `documentation` says.
+19. **The diff for the secret scan has fixed options:** `--text --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/`. Without them, a user's git settings or a `-diff` attribute could hide a secret. If a finding's file isn't in the diff, the scan fails as broken.
+20. **An entry that a new adapter no longer has is removed on update,** if the target still has it exactly as the previous adapter did. Otherwise old hooks would stay for ever.
+21. **A test case with `status="notrun"` or `"disabled"` counts as skipped.** GoogleTest writes disabled tests that way.
+22. **A criterion with both a `met` and a `not met` line in the review isn't met.**
+23. **`index` also fails for** a spec directly in `project/specs/`, a spec inside another spec's folder, and an `INDEX.md` in a folder with nothing else left. All three would otherwise be ignored silently.
+24. **`/dev/shm` and `/dev/mqueue` in the container are writable too.** They are in memory and vanish with the container, so that is harmless.
 
 ## 3. Files
 

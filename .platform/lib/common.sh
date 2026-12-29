@@ -5,7 +5,7 @@
 
 # If the user exported one of these names, programs started from here would inherit the
 # script's value. After unset they aren't exported.
-unset TAB NL BAD_NEWLINE ROOT_FILES TOOL REPO_ROOT STATE SCRATCH TOOL_LOG CONTAINER CHILD RESULTS
+unset TAB NL BAD_NEWLINE ROOT_FILES TOOL REPO_ROOT STATE SCRATCH TOOL_LOG CONTAINER CHILD RESULTS PLATFORM_TOOLS_TAG
 
 TAB=$(printf '\t')
 NL='
@@ -62,8 +62,11 @@ finish_up() {
   trap '' HUP INT TERM
   trap - EXIT
   if command -v undo >/dev/null 2>&1; then undo; fi
-  if [ -n "$CHILD" ]; then kill "$CHILD" 2>/dev/null; fi
-  if [ -n "$CONTAINER" ]; then docker rm -f "$CONTAINER" >/dev/null 2>&1; fi
+  if [ -n "$CHILD" ]; then
+    kill "$CHILD" 2>/dev/null
+    wait "$CHILD" 2>/dev/null
+  fi
+  [ -z "$CONTAINER" ] || remove_container "$CONTAINER"
   if [ "$status" -gt 1 ] && [ -n "$SCRATCH" ] && [ -d "$SCRATCH" ]; then
     [ -s "$SCRATCH/error" ] || echo "stopped with exit code $status" >"$SCRATCH/error"
     : >"$RESULTS"
@@ -72,6 +75,20 @@ finish_up() {
   fi
   [ -z "$SCRATCH" ] || rm -rf "$SCRATCH"
   exit "$status"
+}
+
+# remove_container <name>: Docker may still be creating it when its command is already
+# gone, so this waits up to 3 seconds for it to appear.
+remove_container() {
+  local tries=0
+  while [ "$tries" -lt 15 ]; do
+    if docker container inspect "$1" >/dev/null 2>&1; then
+      docker rm -f "$1" >/dev/null 2>&1
+      return 0
+    fi
+    tries=$((tries + 1))
+    sleep 0.2
+  done
 }
 
 # broke <message> [fix]: the tool itself can't go on. This never looks like a pass.
@@ -408,4 +425,75 @@ worktree_tree() {
   objects=$(git rev-parse --path-format=absolute --git-path objects) || return 1
   GIT_INDEX_FILE=$1/index GIT_OBJECT_DIRECTORY=$1/objects GIT_ALTERNATE_OBJECT_DIRECTORIES=$(as_alternate "$objects") \
     sh -c 'git add -A && git write-tree' 2>>"$TOOL_LOG"
+}
+
+# ---------------------------------------------------------------- the platform's container
+
+# tools_tag: names the image after everything it is built from.
+tools_tag() {
+  [ -n "${PLATFORM_TOOLS_TAG:-}" ] || {
+    local hashes
+    hashes=$(cd "$PLATFORM" && git hash-object --no-filters compose.yaml container/Dockerfile container/tools.py) ||
+      broke "can't read the files in $PLATFORM/container"
+    PLATFORM_TOOLS_TAG=$(printf '%s\n' "$hashes" | git hash-object --stdin | cut -c 1-12)
+    export PLATFORM_TOOLS_TAG
+  }
+}
+
+tools_image_exists() {
+  tools_tag
+  docker image inspect "platform-tools:$PLATFORM_TOOLS_TAG" >/dev/null 2>&1
+}
+
+tools_compose() {
+  docker compose --progress quiet -f "$PLATFORM/compose.yaml" "$@"
+}
+
+# need_tools: stops if the container can't run. Compose would build a missing image itself.
+need_tools() {
+  tools_image_exists && return 0
+  docker info >/dev/null 2>&1 ||
+    broke "Docker doesn't answer" "Start Docker, and check that you may use it: docker info"
+  broke "the platform's container image is missing" "Run .platform/bin/setup"
+}
+
+# tools <subcommand> <folder>: runs the container on the files in a folder. Its answer goes
+# to $SCRATCH/answer: the checks are added to the results, and generated files are left to
+# `generated_files`.
+tools() {
+  local status
+  need_tools
+  COPYFILE_DISABLE=1 tar -C "$2" -cf "$SCRATCH/in.tar" . || broke "can't pack the files for the container"
+  CONTAINER=platform-tools-$$
+  # In the background with `wait`, so that an interrupt is handled at once.
+  tools_compose run --rm -T --pull never --name "$CONTAINER" tools "$1" \
+    <"$SCRATCH/in.tar" >"$SCRATCH/answer" 2>"$SCRATCH/tools.log" &
+  CHILD=$!
+  wait "$CHILD"
+  status=$?
+  CHILD=
+  CONTAINER=
+  cat "$SCRATCH/tools.log" >>"$TOOL_LOG"
+  rm -f "$SCRATCH/in.tar"
+  if [ "$status" -ne 0 ]; then
+    tail -n 5 "$SCRATCH/tools.log" >&2
+    broke "the platform's container failed while running $1 (exit code $status)" "See $TOOL_LOG"
+  fi
+  # Generated files come after the checks.
+  cawk -F '\t' '$1 == "FILE" { exit } { print }' "$SCRATCH/answer" >>"$RESULTS"
+}
+
+# generated_files <folder>: writes the files in the container's last answer into a folder,
+# and their names, one per line, to $SCRATCH/generated.
+generated_files() {
+  local name
+  cawk -F '\t' '
+    left > 0 { left--; next }
+    $1 == "FILE" { print $2; left = $3 }' "$SCRATCH/answer" >"$SCRATCH/generated"
+  while IFS= read -r name; do
+    mkdir -p "$1/$(dirname "$name")" && : >"$1/$name" || broke "can't write $1/$name"
+  done <"$SCRATCH/generated"
+  OUT=$1 cawk -F '\t' '
+    left > 0 { print >>file; if (!--left) close(file); next }
+    $1 == "FILE" { file = ENVIRON["OUT"] "/" $2; left = $3 }' "$SCRATCH/answer" || broke "can't write the generated files"
 }

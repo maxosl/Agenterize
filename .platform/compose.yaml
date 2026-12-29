@@ -1,0 +1,11 @@
+name: platform-tools
+services:
+  tools:
+    image: platform-tools:${PLATFORM_TOOLS_TAG:?}
+    build:
+      context: ./container
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

@@ -1,19 +1,22 @@
 This repo isn't onboarded yet. Your only task is to fill in `project/` for it. Outside
 that folder, change only the "Onboarded" line in AGENTS.md: no code, no configuration.
 If you were asked for something else, do this first. Then say that the repo is onboarded
-and that the task can start in a new session.
+and that the task can start in a new session, on this branch or after the merge.
 
 1. Fetch, then check that nobody has onboarded the repo on a branch that isn't merged yet:
    git for-each-ref --format='%(refname)' refs/heads refs/remotes | while read -r ref; do
      git grep -l '^Onboarded: yes' "$ref" -- AGENTS.md; done
    If that prints a branch, stop, and tell the person to merge it or start from it.
    If the repo has no commits yet, commit the installed files on the main branch and, if
-   there is a remote, push it. Then open a branch. Start it from the branch that has the
-   files `install` added. If they aren't committed yet, commit them on the new branch first.
+   there is a remote, push it. Then open a branch, for example `onboarding`. If the files
+   `install` added are already committed, start it from the branch that has them. If not,
+   commit them on the new branch first.
 2. Read the code, README and CI configuration, and any nested AGENTS.md files.
 3. Fill in the four commands in `project/commands/`. Each file states its contract. Use
    what the repo already has, and run each one to show that it works. Let two checkouts
    run at once: Docker chooses the ports, and each checkout has its own project name.
+   If `lint` finds problems in existing code, make narrow exceptions for them in the
+   checker's settings. `run` also starts dependencies the code can do without.
 4. If the repo has its own git hooks, find out how it manages them. Make
    `project/commands/setup` connect `.platform/git-hooks/pre-commit` and `pre-push` in
    every clone, next to the existing hooks, passing on arguments and standard input. If
@@ -28,10 +31,11 @@ and that the task can start in a new session.
 7. Check the defaults in `project/settings`, above all `main-branch`, `migrations` and
    `documentation`. Set the ones that don't match this repo.
 8. Ask a person about what the code can't show. If nobody answers, record the question
-   in the note it concerns and carry on.
+   under "Open questions" in the note it concerns and carry on.
 9. Write `project/overview.md`. Write area notes and decisions only for what a person or
-   the documentation made clear. Use `.platform/templates/`, then run
-   `.platform/bin/index`.
+   the documentation made clear. Choices of your own, such as the checker `lint` uses, go
+   into `project/conventions.md`, marked as not confirmed. Use `.platform/templates/`,
+   then run `.platform/bin/index`.
 10. Run `.platform/bin/setup`. It must pass, unless all that is left is the change from
     step 4 that a person has to make. Check that nothing in `project/` still says "Not
     filled in". In AGENTS.md, change "Onboarded: no" to "Onboarded: yes". Commit, push and

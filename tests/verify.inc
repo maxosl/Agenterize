@@ -70,6 +70,7 @@ First fix every failure above, unless this change didn't cause it.
 Then start a new session with this message:
 
   Follow .platform/reviewing.md
+  Checkout:     $(pwd -P)
   Spec:         $SPEC
   Changes:      git diff $(git rev-parse --short main) $(git rev-parse --short work)
   Code version: $version

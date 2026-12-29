@@ -99,6 +99,8 @@ Settled while building. The first three were asked and answered on 29 December 2
 54. **An update stops if `.platform/` holds files that git doesn't track,** because replacing the folder would delete them. If the repo ignores file modes, `install` says how to store that the scripts can be run.
 55. **Three texts to ship were made clearer:** where the onboarding branch starts, what a reviewer does with failures in the results, and which changes need no spec.
 56. **`guard` doesn't stop an agent from merging a pull request,** for example with `gh pr merge`. The spec doesn't ask for it. The README recommends protecting the main branch on the server.
+57. **Trying onboarding on a public Flask app showed gaps in the texts,** so they now say: where files belong that only the commands need (in `project/commands/`, because the code version covers it), what `fault` needs from `run`'s containers, what to do with old `lint` findings and with optional dependencies, where questions and unconfirmed choices go, and which branch the next task starts from.
+58. **`verify`'s message also names the checkout.** An agent's helper can start in another folder, so in the first real task the agent had to add this itself.
 
 ## 3. Files
 
@@ -577,6 +579,7 @@ First fix every failure above, unless this change didn't cause it.
 Then start a new session with this message:
 
   Follow .platform/reviewing.md
+  Checkout:     <absolute path of the repo>
   Spec:         project/specs/order-limits/spec.md
   Changes:      git diff 4f2a91c b81d03e
   Code version: 9c1e7a52...
@@ -622,7 +625,7 @@ verdict: approved
 4. Run `verify`. It must say "done".
 5. Set the spec's status to `finished`, run `index`, and commit. The code version stays the same.
 6. Push. `pre-push` finds the saved verdict.
-7. Open the pull request, then delete the review file. If the repo has no remote, or you can't open a pull request, leave the branch ready and tell the person.
+7. Open the pull request, then delete the review file. If the repo has no remote, or you can't open a pull request, leave the branch and the review file as they are and tell the person.
 
 ## 11. `guard`
 
@@ -1057,7 +1060,7 @@ An agent may not open the file it is pointed to. If it skips `coding.md`, the bl
 2. Read `.platform/rules/INDEX.md`, and open each rule file that fits what you are changing. Always read `testing.md` before writing tests.
 3. The repo's own style and structure win over these rules, except for four that new code always follows: every external call has a timeout, background work is safe to run twice, schema changes are versioned migrations, and there are no secrets in code or logs.
 4. Put each criterion's number in the name of its test, such as `ABC_2`.
-5. Use `.platform/bin/fault` to see how the change behaves when something it depends on fails. Run it without arguments for its usage.
+5. If the change depends on another system or runs in the background, use `.platform/bin/fault` to see how it behaves when that fails. Run it without arguments for its usage.
 6. In the same change, update every note the code makes outdated, add what the code can't show, and record decisions in `project/decisions/`. Use the templates. Then run `.platform/bin/index`. The review session doesn't check this.
 
 `## Finishing`: the steps in 10.5, with this for starting the review:
@@ -1070,8 +1073,9 @@ An agent may not open the file it is pointed to. If it skips `coding.md`, the bl
 **`reviewing.md`.** Ship this text:
 
 ```
-Your only task is to review work you didn't write. Your first message names the spec, the
-changes, the code version, the results and the file to write. Change nothing else.
+Your only task is to review work you didn't write. Your first message names the
+checkout to work in, the spec, the changes, the code version, the results and the file to
+write. Change nothing else.
 
 Read the spec and run the diff command. Then load the context you need:
 - `project/overview.md`: what the system does and its main parts.
@@ -1111,19 +1115,22 @@ with one line per criterion. The verdict is `approved` if no problem is left, an
 This repo isn't onboarded yet. Your only task is to fill in `project/` for it. Outside
 that folder, change only the "Onboarded" line in AGENTS.md: no code, no configuration.
 If you were asked for something else, do this first. Then say that the repo is onboarded
-and that the task can start in a new session.
+and that the task can start in a new session, on this branch or after the merge.
 
 1. Fetch, then check that nobody has onboarded the repo on a branch that isn't merged yet:
    git for-each-ref --format='%(refname)' refs/heads refs/remotes | while read -r ref; do
      git grep -l '^Onboarded: yes' "$ref" -- AGENTS.md; done
    If that prints a branch, stop, and tell the person to merge it or start from it.
    If the repo has no commits yet, commit the installed files on the main branch and, if
-   there is a remote, push it. Then open a branch. Start it from the branch that has the
-   files `install` added. If they aren't committed yet, commit them on the new branch first.
+   there is a remote, push it. Then open a branch, for example `onboarding`. If the files
+   `install` added are already committed, start it from the branch that has them. If not,
+   commit them on the new branch first.
 2. Read the code, README and CI configuration, and any nested AGENTS.md files.
 3. Fill in the four commands in `project/commands/`. Each file states its contract. Use
    what the repo already has, and run each one to show that it works. Let two checkouts
    run at once: Docker chooses the ports, and each checkout has its own project name.
+   If `lint` finds problems in existing code, make narrow exceptions for them in the
+   checker's settings. `run` also starts dependencies the code can do without.
 4. If the repo has its own git hooks, find out how it manages them. Make
    `project/commands/setup` connect `.platform/git-hooks/pre-commit` and `pre-push` in
    every clone, next to the existing hooks, passing on arguments and standard input. If
@@ -1138,10 +1145,11 @@ and that the task can start in a new session.
 7. Check the defaults in `project/settings`, above all `main-branch`, `migrations` and
    `documentation`. Set the ones that don't match this repo.
 8. Ask a person about what the code can't show. If nobody answers, record the question
-   in the note it concerns and carry on.
+   under "Open questions" in the note it concerns and carry on.
 9. Write `project/overview.md`. Write area notes and decisions only for what a person or
-   the documentation made clear. Use `.platform/templates/`, then run
-   `.platform/bin/index`.
+   the documentation made clear. Choices of your own, such as the checker `lint` uses, go
+   into `project/conventions.md`, marked as not confirmed. Use `.platform/templates/`,
+   then run `.platform/bin/index`.
 10. Run `.platform/bin/setup`. It must pass, unless all that is left is the change from
     step 4 that a person has to make. Check that nothing in `project/` still says "Not
     filled in". In AGENTS.md, change "Onboarded: no" to "Onboarded: yes". Commit, push and

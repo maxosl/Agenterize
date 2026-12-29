@@ -32,8 +32,9 @@ Work is finished only when `.platform/bin/verify` says "done".
    always follows: every external call has a timeout, background work is safe to run twice,
    schema changes are versioned migrations, and there are no secrets in code or logs.
 4. Put each criterion's number in the name of its test, such as `ABC_2`.
-5. Use `.platform/bin/fault` to see how the change behaves when something it depends on
-   fails. Run it without arguments for its usage.
+5. If the change depends on another system or runs in the background, use
+   `.platform/bin/fault` to see how it behaves when that fails. Run it without arguments for
+   its usage.
 6. In the same change, update every note the code makes outdated, add what the code can't
    show, and record decisions in `project/decisions/`. Use the templates. Then run
    `.platform/bin/index`. The review session doesn't check this.
@@ -50,7 +51,7 @@ Work is finished only when `.platform/bin/verify` says "done".
    version stays the same, so `verify` still says "done".
 6. Push. The push hook finds the saved result.
 7. Open the pull request, then delete the review file. If the repo has no remote, or you can't
-   open a pull request, leave the branch ready and tell the person.
+   open a pull request, leave the branch and the review file as they are and tell the person.
 
 Starting the review:
 

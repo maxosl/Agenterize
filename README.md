@@ -86,7 +86,7 @@ Limits and names, such as the main branch, the folders with migrations and what 
 
 "Guard" means that `.platform/guard` sees every command and edit before it happens, and is asked before the agent finishes. Other agents that read `AGENTS.md` work too, protected by the git hooks.
 
-**The adapters were built from each agent's documentation.** Only Claude Code was tried so far, version 2.1.358: it called `guard`, which stopped a commit that skips the hooks. A Claude session also reviewed a change from nothing but `verify`'s message, and found the bug and the broken rule that were planted in it. Onboarding and a whole coding task haven't been tried with a real agent yet, and the other agents not at all.
+**The adapters were built from each agent's documentation.** Only Claude Code was tried so far, version 2.1.358, on Linux: it called `guard`, which stopped a commit that skips the hooks. Whether `guard` stops it from finishing too early hasn't been tried. Claude subagents also onboarded a public Flask app, did one coding task in it with a review by another subagent, and reviewed a sample in which they found the planted bug and the planted broken rule. They followed the instructions by reading them, and that app's own hooks weren't active in their session. The other agents haven't been tried at all.
 
 ## What the guard blocks, and what it can't see
 

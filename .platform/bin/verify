@@ -175,6 +175,7 @@ First fix every failure above, unless this change didn't cause it.
 Then start a new session with this message:
 
   Follow .platform/reviewing.md
+  Checkout:     $REPO_ROOT
   Spec:         project/specs/$feature/spec.md
   Changes:      git diff $(git rev-parse --short "$base") $(git rev-parse --short "$head")
   Code version: $version

@@ -1,5 +1,6 @@
-Your only task is to review work you didn't write. Your first message names the spec, the
-changes, the code version, the results and the file to write. Change nothing else.
+Your only task is to review work you didn't write. Your first message names the
+checkout to work in, the spec, the changes, the code version, the results and the file to
+write. Change nothing else.
 
 Read the spec and run the diff command. Then load the context you need:
 - `project/overview.md`: what the system does and its main parts.

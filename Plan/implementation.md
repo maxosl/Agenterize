@@ -87,6 +87,9 @@ Settled while building. The first three were asked and answered on 29 December 2
 42. **To find the main branch, `verify` and `pre-push` read `main-branch` from the commit they judge,** because the base isn't known yet.
 43. **`verify` stops without a verdict if the files or the commit changed while `lint` and `test` ran,** if old results can't be deleted, or if a result file can't be read. Only one `verify` runs at a time in a checkout.
 44. **Known limits of excused failures:** tests with the same `classname` and `name` can't be told apart, and a failure that a test runner reports only through its exit code goes unnoticed next to an excused one. Numbers in the name of a group count only if the runner puts them into `classname` or `name`.
+45. **The names in `run/services` use only letters, digits, dots, dashes and underscores,** as Docker's own names do. `fault` refuses others, because it uses the names in lists and file names.
+46. **`fault` says `restored` only if Docker confirmed it.** Once it restores, no signal stops it. If Docker fails, it exits `1` and keeps the file in `STATE/faults/`. If the container disappeared meanwhile, it also exits `1`. A container that Docker deletes when it stops can't be killed.
+47. **To stop `fault` early, send it TERM.** A program that a script starts in the background ignores the signal of Ctrl-C.
 
 ## 3. Files
 
@@ -339,7 +342,7 @@ The platform's tools never set `PLATFORM_OUT`. It is for project code that runs 
 | | `lint <file>...` | Reports findings only for these files. Skips files it has no checker for. Changes nothing. Prints `path:line: message` for each finding, with line 1 if it concerns the whole file |
 | `test` | `test` | Runs all tests and starts what they need. Writes one or more JUnit XML files under `$out/test/` that name every test, including skipped ones. Exits non-zero if a test fails |
 
-`$out/run/services` has one line per container: name, container name, and its address if it has one, separated by tabs. The name is what `fault` accepts.
+`$out/run/services` has one line per container: name, container name, and its address if it has one, separated by tabs. The name is what `fault` accepts, see decision 45.
 
 ```
 api	shop-api-1	http://localhost:49153
@@ -467,7 +470,7 @@ It runs on the machine and needs only `sh`, the Docker command and access to Doc
 - It prints one line per event, immediately: `waiting`, `in effect`, `restored`. A caller starts it in the background and waits for the line it needs.
 - `--for` is required and is between 1 and 600 seconds.
 - After restoring, it waits up to 60 seconds until the container is running, and healthy if it has a health check. If that fails, it exits `1`.
-- **Ports can change after `killed` and `unreachable`.** If Docker chose the port, it can pick a new one when the container is started or reconnected. Read `docker port` before the failure, because it can print nothing during one. Read it again after restoring, and if a port changed, replace it in that container's line in `run/services` before printing `restored`.
+- **Ports can change after `killed` and `unreachable`.** If Docker chose the port, it can pick a new one when the container is started or reconnected. Read `docker port` before the failure, because it can print nothing during one. Read it again after restoring, and if a port changed, replace it in every line of that container in `run/services` before printing `restored`.
 - While `unreachable`, other containers can't resolve its name, and connections to its address time out. From the host, a connection is refused or times out, depending on the Docker setup.
 - A container using the host's network can't be made unreachable. It says so and exits `2`.
 - Before acting, it writes how to undo the failure to `STATE/faults/<name>`, or under `PLATFORM_OUT` if set, and deletes that after restoring. Interrupting it restores at once. `fault restore` undoes anything left by a crash.

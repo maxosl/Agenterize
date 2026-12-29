@@ -4,7 +4,8 @@
 # - `run` starts every service, worker and dependency, each in its own container, and waits
 #   until all are ready. It is safe to run when they already are.
 # - It writes $out/run/services: one line per container with its name, the container's name and
-#   its address if it has one, separated by tabs. .platform/bin/fault accepts the first name.
+#   its address if it has one, separated by tabs. .platform/bin/fault accepts the first name,
+#   which can have letters, digits, dots, dashes and underscores.
 #       api	shop-api-1	http://localhost:49153
 #       worker	shop-worker-1
 # - `run stop` stops them, keeps their data, and deletes $out/run/services.

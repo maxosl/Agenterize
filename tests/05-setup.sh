@@ -109,8 +109,12 @@ mkdir -p "$R/.git/platform/faults"
 printf 'pid 999999\nkind frozen\ncontainer x\n' >"$R/.git/platform/faults/db"
 exits "a leftover failure doesn't make it broken" 0 doctor
 has "but is listed with its fix" "$OUT" "still in effect on db. Restore it with: .platform/bin/fault restore"
-printf 'pid %s\nkind frozen\ncontainer x\n' "$$" >"$R/.git/platform/faults/db"
+sh -c 'sleep 60; :' fault & running=$!
+printf 'pid %s\nkind frozen\ncontainer x\n' "$running" >"$R/.git/platform/faults/db"
 lacks "one that is still running isn't listed" "$(doctor)" "still in effect"
+printf 'pid %s\nkind frozen\ncontainer x\n' "$$" >"$R/.git/platform/faults/db"
+has "another program with the same process number doesn't count" "$(doctor)" "still in effect"
+kill "$running"; wait "$running" 2>/dev/null
 exits "CDPATH doesn't matter" 0 sh -c "cd '$R' && CDPATH=.: .platform/bin/doctor"
 git -C "$R" config core.hooksPath "$(cd "$R" && pwd -P)/.git/hooks"
 exits "a new core.hooksPath needs a new probe, even with the same hooks" 1 doctor

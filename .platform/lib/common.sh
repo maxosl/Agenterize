@@ -49,7 +49,12 @@ start_state() {
   local dir
   dir=$(git rev-parse --absolute-git-dir 2>/dev/null) ||
     broke "$(pwd) isn't a git repository" "Run this inside the repo"
-  STATE=$dir/platform
+  use_state "$dir/platform"
+}
+
+# use_state <folder>: prepares results, log and SCRATCH in that folder.
+use_state() {
+  STATE=$1
   SCRATCH=$STATE/tmp/$TOOL.$$
   trap 'finish_up $?' EXIT
   trap 'exit 129' HUP
@@ -77,7 +82,7 @@ undo() { :; }
 # Runs on every exit.
 finish_up() {
   local status=$1
-  trap '' HUP INT TERM
+  trap '' HUP INT TERM PIPE
   trap - EXIT
   undo
   if [ -n "$CHILD" ]; then
@@ -753,5 +758,7 @@ answer_probe() {
 fault_running() {
   local pid
   pid=$(sed -n 's/^pid //p' "$1")
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  # Another program can have that number by now. Some versions of ps can't tell.
+  case $(ps -o args= -p "$pid" 2>/dev/null) in '' | *fault*) ;; *) return 1 ;; esac
 }

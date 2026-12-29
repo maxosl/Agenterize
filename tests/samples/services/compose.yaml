@@ -1,0 +1,24 @@
+x-service: &service
+  image: platform-tests-services
+  init: true
+x-ready: &ready
+  healthcheck:
+    test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('localhost', 8000), 1)"]
+    interval: 1s
+    start_period: 20s
+    start_interval: 200ms
+services:
+  web:
+    <<: [*service, *ready]
+    build: .
+    command: http
+    ports: ["127.0.0.1::8000"]
+    networks: { default: { aliases: [shop] }, second: {} }
+  rpc: { <<: [*service, *ready], command: rpc, ports: ["127.0.0.1::8000"] }
+  queue: { <<: [*service, *ready], command: queue, ports: ["127.0.0.1::8000"] }
+  db: { <<: [*service, *ready], command: db, ports: ["127.0.0.1::8000"] }
+  worker: { <<: *service, command: worker, depends_on: [queue, db] }
+  quiet: { <<: *service, command: idle, logging: { driver: none } }
+  hosted: { <<: *service, command: idle, network_mode: host }
+networks:
+  second: {}

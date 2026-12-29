@@ -55,6 +55,13 @@ Betterleaks replaces the spec's candidate, Gitleaks. Gitleaks now gets security 
 13. **`install` stops if the target has a `project/` folder that isn't the platform's.** Some build tools use that name. The folder can't be renamed.
 14. **`verify` writes the review session's first message,** section 10.4. The handoff is text with file paths, so it works with any agent.
 
+Settled while building. The first three were asked and answered on 29 December 2026:
+
+15. **The default `documentation` names licence files exactly.** Matching ignores case, so `**/LICENSE*` would also have covered source files such as `src/license.go`.
+16. **The `documentation` setting at the base decides what is code,** in "touches code" and in the code version. A branch can't exempt its own changes. A changed setting takes effect once it is on the main branch.
+17. **While `project/settings` can't be read, `guard` allows only an edit to that file.** Otherwise a typo in it would also block its own correction.
+18. **`AGENTS.md` and `CLAUDE.md` are the platform's own files too,** so they aren't code whatever `documentation` says.
+
 ## 3. Files
 
 ```
@@ -127,7 +134,7 @@ The same `key: value` lines, without the `---` fences. Lines starting with `#` a
 | `finish-refusals` | `3` | Refusals before the finish check gives up |
 | `main-branch` | detected, see 5.2 | Name of the main branch |
 | `migrations` | `**/migrations/**, **/migration/**, **/migrate/**` | Files that are schema migrations |
-| `documentation` | `**/*.md, **/*.mdx, **/*.rst, **/*.adoc, **/LICENSE*` | Files that aren't code |
+| `documentation` | `**/*.md, **/*.mdx, **/*.rst, **/*.adoc, **/LICENSE, **/LICENSE.txt` | Files that aren't code |
 
 - A value replaces the default. It doesn't add to it.
 - In patterns, `*` matches anything except `/`, and `**` matches anything. A leading `**/` also matches the repo root. Matching ignores case.
@@ -194,13 +201,15 @@ If none of them exists, a tool that needs the main branch fails and says to set 
 
 ### 5.3 The change and the code version
 
-**Code** is every tracked file except files matching `documentation` and everything under `project/`, and the platform's own files: `.platform/` and the root files listed in section 13.
+**Code** is every tracked file except files matching `documentation` and everything under `project/`, and the platform's own files: `.platform/`, the root files listed in section 13, `AGENTS.md` and `CLAUDE.md`. The `documentation` setting is read from the base, see decision 16.
 
 **The base** is what a branch is compared with: the merge base of the commit and `main_ref`. In a shallow clone without one, fail and suggest `git fetch --unshallow`.
 
 **The change** is `git diff --no-renames <base> <commit>`. The change **touches code** if any file in it is code.
 
-**The code version** identifies everything a verdict depends on. `code_version <tree-ish>` hashes:
+Submodules count like files, whatever git's settings say about ignoring them.
+
+**The code version** identifies everything a verdict depends on. `code_version <tree-ish> <base>` hashes:
 
 - the path, mode and content of every code file;
 - the same for `project/commands/` and `project/settings`;

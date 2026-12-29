@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs the tests. `tests/run` runs all of them, `tests/run 01 03` only those.
+cd "$(dirname "$0")/.." || exit 2
+failed=
+[ $# -gt 0 ] || set -- ''
+for want in "$@"; do
+  for test in tests/"$want"*.sh; do
+    [ "$test" != tests/lib.sh ] || continue
+    printf '\n#### %s\n' "$test"
+    sh "$test" || failed="$failed $test"
+  done
+done
+[ -z "$failed" ] || { printf '\nFailed:%s\n' "$failed"; exit 1; }
+printf '\nAll tests passed\n'

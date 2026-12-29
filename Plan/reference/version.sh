@@ -43,7 +43,9 @@ code_version() {
 # GIT_ALTERNATE_OBJECT_DIRECTORIES=<temp dir>/objects.
 worktree_tree() {
   mkdir "$1/objects"
-  cp "$(git rev-parse --absolute-git-dir)/index" "$1/index" 2>/dev/null
+  # -p keeps the time of the index, without which git can miss an edit made right after it
+  # was written.
+  cp -p "$(git rev-parse --absolute-git-dir)/index" "$1/index" 2>/dev/null
   objects=$(git rev-parse --path-format=absolute --git-path objects)
   GIT_INDEX_FILE=$1/index GIT_OBJECT_DIRECTORY=$1/objects \
     GIT_ALTERNATE_OBJECT_DIRECTORIES=$objects sh -c 'git add -A && git write-tree'

@@ -77,6 +77,12 @@ Settled while building. The first three were asked and answered on 29 December 2
 32. **`.platform/.gitattributes` and `project/.gitattributes` keep line endings as LF** for the scripts and the indexes. With `core.autocrlf=true` no script would start otherwise. `index` ignores a CR when it compares.
 33. **`index` writes nothing if a check fails,** and doesn't say then whether an index is out of date.
 34. **Text such as `<reason>` that is left from a template doesn't count.** In a criterion it is an error, and in a review it is neither `met` nor an excuse.
+35. **The container gets staged files exactly as git stores them,** from `git cat-file`. Checking them out applies `.gitattributes`, and a `working-tree-encoding` or a filter could then hide a secret.
+36. **The probe of `pre-push` sends its marker through standard input too.** A hook manager that doesn't pass on standard input would look active, and every push would go through unchecked.
+37. **If the commit has a `.platform/` but its files are missing in the folder, the installed hook refuses.** Before, it did nothing, for example with `git --git-dir=... push` from another folder.
+38. **For a push only the target counts.** A tag that is pushed to a branch is checked like any other commit. Git's notes (`refs/notes/`) are skipped like tags.
+39. **`setup` keeps a changed platform hook in `STATE/replaced/`** when it replaces it, and counts a link in the hooks folder as the repo's own hook.
+40. **Known gaps of the secret scan:** git runs no `pre-commit` for `rebase --continue`, a clean `cherry-pick` or `revert`, and Betterleaks leaves out some files by itself, such as lock files, images and `node_modules/`. The README says so.
 
 ## 3. Files
 
@@ -285,8 +291,8 @@ tar -C "$in" -cf - . | docker compose --progress quiet -f .platform/compose.yaml
 
 | Subcommand | Reads in `/tmp/in` | Prints |
 | --- | --- | --- |
-| `index` | `files/` with `project/` and `AGENTS.md`; `tracked`, a list of all paths; `limits` | Result lines, then each generated index |
-| `scan` | `files/`, the staged files; `diff`, from `git diff --cached -U0` | Result lines |
+| `index` | `files/` with `project/` and `AGENTS.md`, or `blobs` as in `scan`; `tracked`, a list of all paths; `limits` | Result lines, then each generated index |
+| `scan` | `blobs.list` and `blobs`, the staged files as `git ls-files -s` and `git cat-file --batch` give them, which become `files/`; `diff`, from `git diff --cached -U0` | Result lines |
 | `judge` | `test/`; `specs/`; `reviews/`; `facts`, see 10.2 | Result lines |
 | `entries` | `adapters/`; `previous/`, the root files in the previous commit; `files/`, the staged root files | Result lines |
 | `merge` | `old/` and `new/` adapters; `target/`, the repo's current files | Result lines, then each merged file |
@@ -361,12 +367,14 @@ An unavailable command is a script that prints the path of its note, `project/co
 ```sh
 #!/bin/sh
 # platform hook
-hook="$(git rev-parse --show-toplevel)/.platform/git-hooks/pre-commit"
-[ -x "$hook" ] || exit 0
-exec "$hook" "$@"
+hook="$(git rev-parse --show-toplevel 2>/dev/null)/.platform/git-hooks/pre-commit"
+[ ! -x "$hook" ] || exec "$hook" "$@"
+git cat-file -e HEAD:.platform 2>/dev/null || exit 0
+echo "pre-commit: .platform/ isn't here, so nothing was checked. ..." >&2
+exit 1
 ```
 
-The check for a missing file keeps branches without the platform usable.
+The check for `.platform` in the commit keeps branches without the platform usable, see decision 37.
 
 **Make no other assumption about hook managers.** `project/commands/setup` is written for this repo, so it decides how the repo's own hooks call `.platform/git-hooks/*`.
 
@@ -376,12 +384,13 @@ The probe runs the hooks for real, with a marker:
 
 ```sh
 PLATFORM_PROBE=<random> git hook run pre-commit
-PLATFORM_PROBE=<random> git hook run --to-stdin=/dev/null pre-push -- probe probe
+PLATFORM_PROBE=<random> git hook run --to-stdin=<file> pre-push -- probe probe
 ```
 
+- The file holds one line that looks like the deletion of a branch whose name contains the marker. `pre-push` answers only if it finds the marker there, see decision 36.
 - When `PLATFORM_PROBE` is set, a platform hook writes that value to `STATE/probe-<hook>`, exits `0` and does nothing else.
 - A hook is active if its marker arrived. The exit status doesn't matter, because the repo's own hooks run too.
-- Older versions of git lack `git hook run` or its `--to-stdin` option. There, run the file in the hooks folder directly, with empty standard input.
+- Older versions of git lack `git hook run` or its `--to-stdin` option. There, run the file in the hooks folder directly, with the same input. Find out from `git hook run -h`, not by running a hook with a made-up name: git 2.54 refuses names it doesn't know.
 - Save the outcome in `STATE/hooks`, together with a hash of `core.hooksPath`, all `hook.*` settings, and the hooks folder's `pre-commit` and `pre-push`.
 
 `setup` runs the probe. `doctor` only reads `STATE/hooks`: the hooks are active if it says so and the hash still matches. This keeps `doctor` fast. It can't see a hook manager's own file being edited later, and that is accepted.
@@ -727,13 +736,13 @@ Then it runs all steps and reports together:
 
 **`pre-push`** reads the refs from standard input. For each:
 
-1. A deletion or a tag: skip.
+1. A deletion, or a target that is a tag or a note: skip.
 2. The change doesn't touch code: allow.
 3. There is a "done" verdict for its code version: allow.
 4. It is the current commit: run `verify`, and allow if it says "done".
 5. Otherwise block: "Check out <branch> and run .platform/bin/verify."
 
-If Docker isn't running or the image is missing, both hooks stop with the fix. They never treat an unchecked commit as passed.
+If Docker isn't running or the image is missing, both hooks stop with the fix, except that a push which needs no `verify` goes through. They never treat an unchecked commit as passed.
 
 ## 13. Agent adapters
 

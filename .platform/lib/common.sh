@@ -7,6 +7,13 @@
 # script's value. After unset they aren't exported.
 unset TAB NL BAD_NEWLINE ROOT_FILES TOOL REPO_ROOT STATE SCRATCH TOOL_LOG CONTAINER CHILD RESULTS PLATFORM_TOOLS_TAG KEEP_LOG
 
+_platform=$PLATFORM
+unset PLATFORM
+PLATFORM=$_platform
+
+# These would change what cd and git diff do.
+unset CDPATH GIT_DIFF_OPTS
+
 TAB=$(printf '\t')
 NL='
 '
@@ -63,14 +70,17 @@ start_state() {
   : >"$RESULTS"
 }
 
-# Runs on every exit. A script can define `undo` for clean-up of its own.
+# undo: a script can define its own, for clean-up on every exit.
+undo() { :; }
+
+# Runs on every exit.
 finish_up() {
   local status=$1
   trap '' HUP INT TERM
   trap - EXIT
-  if command -v undo >/dev/null 2>&1; then undo; fi
+  undo
   if [ -n "$CHILD" ]; then
-    kill "$CHILD" 2>/dev/null
+    kill_tree "$CHILD"
     wait "$CHILD" 2>/dev/null
   fi
   [ -z "$CONTAINER" ] || remove_container "$CONTAINER"
@@ -82,6 +92,15 @@ finish_up() {
   fi
   [ -z "$SCRATCH" ] || rm -rf "$SCRATCH"
   exit "$status"
+}
+
+# kill_tree <pid>: ends a process and everything it started.
+kill_tree() {
+  { ps -A -o pid= -o ppid= 2>/dev/null || ps -o pid,ppid; } | cawk -v top="$1" '
+    { parent[$1] = $2 }
+    END { print top; found[top] = 1
+      do { more = 0; for (p in parent) if (!(p in found) && (parent[p] in found)) { found[p] = 1; more = 1; print p } } while (more) }' |
+    while read -r pid; do kill "$pid" 2>/dev/null; done
 }
 
 # remove_container <name>: Docker may still be creating it when its command is already
@@ -536,10 +555,190 @@ finish_checks() {
   fi
 }
 
-# export_index <folder>: writes the files of git's index whose paths, one per line, are on
-# standard input to a folder.
+# export_index <folder>: gives the container the files of git's index whose paths, one per
+# line, are on standard input. tools.py unpacks them into files/. They are exactly what git
+# stores: checking them out could change them, as .gitattributes says.
 export_index() {
-  LC_ALL=C tr '\n' '\0' | git checkout-index -q -f -z --stdin --prefix="$1/"
+  cat >"$SCRATCH/wanted"
+  git ls-files -s -z >"$SCRATCH/entries.z" || return 1
+  lines <"$SCRATCH/entries.z" | WANTED=$SCRATCH/wanted cawk '
+    BEGIN { while ((getline line <ENVIRON["WANTED"]) > 0) wanted[line] = 1 }
+    { path = $0; sub(/^[^\t]*\t/, "", path) }
+    path in wanted && $1 != 160000 && !(path in seen) { seen[path] = 1; print }' >"$1/blobs.list" || return 1
+  cawk '{ print $2 }' "$1/blobs.list" | git cat-file --batch >"$1/blobs"
+}
+
+# export_blobs <tree-ish> <folder>: writes a few files of a tree to a folder. Their paths, one
+# per line, are on standard input. An empty tree means the index.
+export_blobs() {
+  local path
+  while IFS= read -r path; do
+    mkdir -p "$2/$(dirname "$path")" && git cat-file blob "$1:$path" >"$2/$path" || return 1
+  done
 }
 
 develop() { [ "$(git config --type=bool --get platform.develop 2>/dev/null)" = true ]; }
+
+# need_git: without git nothing else can be checked, or even written down.
+need_git() {
+  command -v git >/dev/null 2>&1 && return 0
+  printf 'FAIL         git: git is not installed\n             Fix:   Install git 2.31 or newer\n'
+  exit 1
+}
+
+# check_machine: git, Docker and Compose are there, new enough, and Docker answers.
+# Succeeds if all of that is true.
+check_machine() {
+  local version fine=0
+  version=$(git version 2>/dev/null)
+  if version_ge "$version" 2.31; then
+    check pass git "" "${version#git version }" ""
+  else
+    check fail git "" "git ${version#git version } is too old" "Install git 2.31 or newer"
+    fine=1
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    check fail docker "" "Docker isn't installed" "Install Docker with Compose 2 or newer"
+    check unchecked "docker compose" "" "needs Docker" ""
+    return 1
+  fi
+  if ! version=$(docker compose version --short 2>/dev/null); then
+    check fail "docker compose" "" "Docker Compose isn't installed" "Install Docker Compose 2 or newer"
+    fine=1
+  elif ! version_ge "$version" 2; then
+    check fail "docker compose" "" "Docker Compose $version is too old" "Install Docker Compose 2 or newer"
+    fine=1
+  else
+    check pass "docker compose" "" "$version" ""
+  fi
+  if docker info >/dev/null 2>"$SCRATCH/docker"; then
+    check pass docker "" "it answers" ""
+  else
+    check fail docker "" "Docker doesn't answer: $(tail -n 1 "$SCRATCH/docker")" \
+      "Start Docker, and check that you may use it: docker info"
+    fine=1
+  fi
+  return $fine
+}
+
+# project_command <name> [<argument>...]: runs a command of the project as it would run from
+# a terminal in the repo's root. Its output goes to the log and to $SCRATCH/output.
+project_command() {
+  local name=$1 status
+  shift
+  (forget_git_env; exec "project/commands/$name" "$@") </dev/null >"$SCRATCH/output" 2>&1 &
+  CHILD=$!
+  wait "$CHILD"
+  status=$?
+  CHILD=
+  { printf '== project/commands/%s (exit code %s)\n' "$name" "$status"; cat "$SCRATCH/output"; } >>"$TOOL_LOG"
+  return $status
+}
+
+# in_both <file> <file>: the lines that are in both.
+in_both() {
+  LC_ALL=C sort "$1" >"$SCRATCH/first"
+  LC_ALL=C sort "$2" | LC_ALL=C comm -12 "$SCRATCH/first" - || broke "can't compare two lists"
+}
+
+# run_lint <file with paths>: runs lint on those files, 500 at a time. The output goes to
+# $SCRATCH/lint. Returns 0, 78 (not filled in), 69 (unavailable), or lint's own failure.
+run_lint() {
+  local path list=$1 result=0 count=0 status
+  : >"$SCRATCH/lint"
+  set --
+  while IFS= read -r path || [ $# -gt 0 ]; do
+    if [ -n "$path" ]; then set -- "$@" "$path"; count=$((count + 1)); fi
+    if [ $# -ge 500 ] || [ -z "$path" ]; then
+      project_command lint "$@"
+      status=$?
+      case $status in
+        0) ;;
+        # What an earlier part found still counts.
+        78 | 69) [ "$result" != 0 ] || return "$status" ;;
+        *) result=1 ;;
+      esac
+      cat "$SCRATCH/output" >>"$SCRATCH/lint"
+      set --
+    fi
+  done <"$list"
+  # Never call lint a pass if the list wasn't read to its end.
+  [ "$count" -eq "$(grep -c . "$list")" ] || broke "can't read the list of files for lint"
+  return $result
+}
+
+# ---------------------------------------------------------------- are the git hooks active?
+
+HOOKS_FIX="Run .platform/bin/setup. If the repo has its own hooks, project/commands/setup has to connect the platform's and pass on their arguments and standard input. If that needs a change a person must make, project/conventions.md describes it"
+
+# hooks_hash: changes when the hooks that git would run may have changed.
+hooks_hash() {
+  local folder
+  folder=$(git rev-parse --path-format=absolute --git-path hooks)
+  {
+    git config --get-all core.hooksPath
+    git config --get-regexp '^hook\.'
+    for file in pre-commit pre-push; do
+      echo "== $file"
+      if [ -x "$folder/$file" ]; then echo executable; fi
+      cat "$folder/$file" 2>/dev/null
+    done
+  } | git hash-object --stdin
+}
+
+# probe_hooks: runs both hooks for real, with a marker that makes the platform's hooks only
+# say that they were called. Saves the outcome in $STATE/hooks.
+# pre-push also has to get its standard input, so the marker is in that too. It looks like the
+# deletion of a branch, which other hooks ignore.
+probe_hooks() {
+  local marker name none=0000000000000000000000000000000000000000
+  marker=$$-$(date +%s)
+  echo "(delete) $none refs/heads/platform-probe-$marker $none" >"$SCRATCH/pushed"
+  rm -f "$STATE/probe-pre-commit" "$STATE/probe-pre-push"
+  if git hook run -h 2>&1 | grep -q -e --to-stdin; then
+    PLATFORM_PROBE=$marker git hook run --ignore-missing pre-commit </dev/null >>"$TOOL_LOG" 2>&1
+    PLATFORM_PROBE=$marker git hook run --ignore-missing --to-stdin="$SCRATCH/pushed" pre-push -- probe probe </dev/null >>"$TOOL_LOG" 2>&1
+  else
+    # An older git can't run hooks on request.
+    for name in pre-commit pre-push; do
+      set -- "$(git rev-parse --path-format=absolute --git-path hooks)/$name"
+      [ -x "$1" ] || continue
+      if [ "$name" = pre-push ]; then
+        PLATFORM_PROBE=$marker "$1" probe probe <"$SCRATCH/pushed" >>"$TOOL_LOG" 2>&1
+      else
+        PLATFORM_PROBE=$marker "$1" </dev/null >>"$TOOL_LOG" 2>&1
+      fi
+    done
+  fi
+  {
+    for name in pre-commit pre-push; do
+      if [ "$(cat "$STATE/probe-$name" 2>/dev/null)" = "$marker" ]; then echo "$name active"; else echo "$name inactive"; fi
+    done
+    echo "hash $(hooks_hash)"
+  } >"$SCRATCH/hooks"
+  rm -f "$STATE/probe-pre-commit" "$STATE/probe-pre-push"
+  mv "$SCRATCH/hooks" "$STATE/hooks"
+}
+
+# hook_active <name>: what the last probe found, if nothing changed since.
+hook_active() {
+  [ -f "$STATE/hooks" ] && grep -q "^$1 active$" "$STATE/hooks" && grep -q "^hash $(hooks_hash)$" "$STATE/hooks"
+}
+
+# answer_probe: ends a git hook that probe_hooks called.
+answer_probe() {
+  [ -n "${PLATFORM_PROBE:-}" ] || return 0
+  if [ "$TOOL" = pre-push ] && ! grep -q "platform-probe-$PLATFORM_PROBE"; then
+    echo "pre-push got no standard input"
+    exit 0
+  fi
+  printf '%s\n' "$PLATFORM_PROBE" >"$STATE/probe-$TOOL"
+  exit 0
+}
+
+# fault_running <file>: succeeds if the `fault` that wrote this file is still running.
+fault_running() {
+  local pid
+  pid=$(sed -n 's/^pid //p' "$1")
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}

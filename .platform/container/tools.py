@@ -42,6 +42,31 @@ def unpack():
                 continue
 
 
+def unpack_blobs():
+    """Writes the files of git's index, which arrive as `git ls-files -s` and `git cat-file --batch`."""
+    if not exists("blobs.list"):
+        return
+    with open(path_of("blobs"), "rb") as blobs, open(path_of("blobs.list"), "rb") as entries:
+        for entry in entries:
+            facts, _, name = entry.rstrip(b"\n").partition(b"\t")
+            found = blobs.readline().split()
+            if len(found) != 3 or found[0] != facts.split()[1]:
+                sys.exit(f"git didn't give the content of {os.fsdecode(name)}")
+            content = blobs.read(int(found[2]))
+            blobs.readline()
+            path = path_of("files/" + os.fsdecode(name))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if facts.startswith(b"120000"):
+                # A link that leads out of the repo has nothing to read here.
+                target = os.path.normpath(os.path.join(os.path.dirname(path), os.fsdecode(content)))
+                if target.startswith(path_of("files/")) and not content.startswith(b"/"):
+                    os.symlink(content, os.fsencode(path))
+                continue
+            with open(path, "wb") as file:
+                file.write(content)
+    os.remove(path_of("blobs"))
+
+
 def path_of(name):
     return os.path.join(IN, name)
 
@@ -882,6 +907,7 @@ def merge_aider(name, target, new):
 
 def merge():
     linked = exists("linked")
+    merged_files = []
     for name in files_under("new"):
         new = read("new/" + name)
         old = read("old/" + name) if exists("old/" + name) else None
@@ -907,7 +933,10 @@ def merge():
             result("pass", "unchanged", name)
             continue
         result("pass", "added" if target is None else "extended", name)
-        generated(name, merged)
+        merged_files.append((name, merged))
+    # The results come first, then all files.
+    for name, text in merged_files:
+        generated(name, text)
 
 
 # ----------------------------------------------------------------
@@ -921,6 +950,7 @@ def main():
         sys.exit("usage: tools.py " + "|".join(COMMANDS))
     sys.stdout.reconfigure(encoding="utf-8", errors="surrogateescape", newline="\n")
     unpack()
+    unpack_blobs()
     COMMANDS[sys.argv[1]]()
 
 

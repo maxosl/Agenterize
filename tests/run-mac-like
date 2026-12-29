@@ -2,5 +2,5 @@
 # Runs the tests that need no real Docker with bash 3.2 and the awk that macOS uses.
 cd "$(dirname "$0")/.." || exit 2
 docker build -q -t platform-tests-mac-like -f tests/mac-like.Dockerfile tests >/dev/null || exit 2
-[ $# -gt 0 ] || set -- 01 03 04
+[ $# -gt 0 ] || set -- 01 03 04 05-setup
 exec docker run --rm -v "$PWD:/src:ro" platform-tests-mac-like tests/run "$@"

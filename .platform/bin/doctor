@@ -1,0 +1,42 @@
+#!/bin/sh
+# Says whether this machine and this clone are ready, with a fix for each problem. It changes
+# nothing, and doesn't look at the contents of .platform/ or project/.
+
+PLATFORM=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P) || exit 2
+. "$PLATFORM/lib/common.sh" || exit 2
+[ $# -eq 0 ] || { echo "usage: doctor" >&2; exit 2; }
+
+forget_git_env
+command -v git >/dev/null 2>&1 || echo "State: broken"
+need_git
+start doctor
+fix="Run .platform/bin/setup"
+
+if check_machine; then
+  if tools_image_exists; then
+    check pass container "" "the image is there" ""
+  else
+    check fail container "" "the platform's container isn't built" "$fix"
+  fi
+else
+  check unchecked container "" "needs Docker" ""
+fi
+for name in pre-commit pre-push; do
+  if hook_active "$name"; then
+    check pass "$name hook" "" "active" ""
+  else
+    check fail "$name hook" "" "not active, or changed since the last setup" "$HOOKS_FIX"
+  fi
+done
+
+result=$(outcome)
+if [ "$result" = pass ]; then echo "State: ready"; else echo "State: broken"; fi | tee -a "$TOOL_LOG"
+if develop; then echo "Platform development is on."; fi
+report doctor
+for file in "$STATE"/faults/*; do
+  if [ -f "$file" ] && ! fault_running "$file"; then
+    echo "A failure from an interrupted test is still in effect on $(basename "$file"). Restore it with: .platform/bin/fault restore"
+  fi
+done
+[ "$result" = pass ]
+exit $?

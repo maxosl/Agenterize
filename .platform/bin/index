@@ -5,7 +5,7 @@
 #   index --check     only checks, and fails if an index is out of date
 #   index --staged    checks the staged files, for pre-commit
 
-PLATFORM=$(cd "$(dirname "$0")/.." && pwd -P) || exit 2
+PLATFORM=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P) || exit 2
 . "$PLATFORM/lib/common.sh" || exit 2
 
 usage() { sed -n 's/^#   //p' "$0" >&2; exit 2; }
@@ -15,7 +15,7 @@ case ${1:-} in '') mode=write ;; --check) mode=check ;; --staged) mode=staged ;;
 [ "$mode" = staged ] || forget_git_env
 start index
 in=$SCRATCH/in
-mkdir -p "$in/files"
+mkdir -p "$in"
 
 # notes: lists the files that the index is built from. AGENTS.md can be a link to CLAUDE.md.
 notes() { git ls-files -z -- project AGENTS.md CLAUDE.md | lines | sort -u; }
@@ -26,6 +26,9 @@ without() {
   LC_ALL=C sort -u >"$SCRATCH/not"
   LC_ALL=C sort -u "$1" | LC_ALL=C comm -23 - "$SCRATCH/not"
 }
+
+# current <file>: its content now, or as it is staged.
+current() { if [ "$mode" = staged ]; then git cat-file blob ":$1"; else cat "$1"; fi; }
 
 # quoted <path>: the path as a word for a shell.
 quoted() {
@@ -42,7 +45,7 @@ if [ "$mode" = staged ]; then
   git diff --no-ext-diff --name-only --diff-filter=A -z >"$SCRATCH/gone.z" || broke "can't list the staged files"
   notes >"$SCRATCH/notes.all"
   lines <"$SCRATCH/gone.z" | without "$SCRATCH/notes.all" >"$SCRATCH/notes"
-  export_index "$in/files" <"$SCRATCH/notes" || broke "can't read the staged files"
+  export_index "$in" <"$SCRATCH/notes" || broke "can't read the staged files"
 else
   need_settings
   git ls-files -co --exclude-standard -z >"$SCRATCH/tracked.z" && git ls-files -d -z >"$SCRATCH/gone.z" ||
@@ -63,10 +66,10 @@ else
       fi
     done
     notes >"$SCRATCH/notes"
-    export_index "$in/files" <"$SCRATCH/notes"
+    export_index "$in" <"$SCRATCH/notes"
   ) || broke "can't read the files in project/" "See $TOOL_LOG"
 fi
-[ -d "$in/files/project" ] || broke "this repo has no project/ folder" "Restore it with git, or install the platform again"
+grep -q '^project/' "$SCRATCH/notes" || broke "this repo has no project/ folder" "Restore it with git, or install the platform again"
 
 lines <"$SCRATCH/tracked.z" >"$SCRATCH/tracked"
 paths_ok "$SCRATCH/tracked"
@@ -80,7 +83,7 @@ if [ "$(outcome)" = pass ]; then
   old=
   while IFS= read -r file; do
     # Git can be set to write files with CRLF.
-    if [ -f "$in/files/$file" ] && LC_ALL=C tr -d '\r' <"$in/files/$file" | cmp -s - "$SCRATCH/out/$file"; then continue; fi
+    if current "$file" 2>/dev/null | LC_ALL=C tr -d '\r' | cmp -s - "$SCRATCH/out/$file"; then continue; fi
     old="$old $(quoted "$file")"
     case $mode in
       check) check fail index "$file" "this index is out of date" "Run .platform/bin/index" ;;

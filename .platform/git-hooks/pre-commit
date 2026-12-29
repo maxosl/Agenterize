@@ -1,0 +1,97 @@
+#!/bin/sh
+# Checks the staged changes. Files that a merge brought in unchanged from the main branch are
+# left out.
+
+PLATFORM=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P) || exit 2
+. "$PLATFORM/lib/common.sh" || exit 2
+start pre-commit
+answer_probe
+exec </dev/null
+need_tools
+
+# step <tool> <command>...: runs another tool that adds its checks to this report.
+step() {
+  local name=$1 status
+  shift
+  PLATFORM_CHECKS=$RESULTS "$@" 2>"$SCRATCH/step"
+  status=$?
+  cat "$SCRATCH/step" >&2
+  [ "$status" -le 1 ] || broke "$name stopped with exit code $status" "$(sed -n 's/^Fix: //p' "$SCRATCH/step")"
+}
+
+# scan: looks for secrets in the lines this commit adds.
+scan() {
+  local in=$SCRATCH/scan name
+  mkdir -p "$in"
+  git diff --cached --no-ext-diff --no-renames --ignore-submodules=all --diff-filter=ACMRT --name-only -z |
+    lines >"$SCRATCH/present"
+  in_both "$SCRATCH/staged" "$SCRATCH/present" >"$SCRATCH/scanned"
+  if [ ! -s "$SCRATCH/scanned" ]; then
+    check pass secrets "" "nothing to scan" ""
+    return
+  fi
+  export_index "$in" <"$SCRATCH/scanned" || broke "can't read the staged files"
+  # The options keep the user's settings and .gitattributes from hiding a line.
+  git diff --cached -U0 --text --no-color --no-ext-diff --no-textconv --find-renames --ignore-submodules=all \
+    --src-prefix=a/ --dst-prefix=b/ >"$in/diff" || broke "can't read the staged changes"
+  for name in .betterleaks.toml .betterleaksignore; do
+    if git cat-file -e ":$name" 2>/dev/null; then git cat-file blob ":$name" >"$in/$name"; fi
+  done
+  tools scan "$in"
+}
+
+# entries: the platform's entries in the root files have to stay.
+entries() {
+  local in=$SCRATCH/entries name
+  git cat-file -e HEAD:.platform 2>/dev/null || return 0
+  for name in $ROOT_FILES; do
+    if ! grep -Fqx -e "$name" "$SCRATCH/staged"; then continue; fi
+    if git cat-file -e "HEAD:$name" 2>/dev/null; then
+      mkdir -p "$in/previous/$(dirname "$name")" && git cat-file blob "HEAD:$name" >"$in/previous/$name"
+    fi
+  done
+  [ -d "$in/previous" ] || { check pass "platform entries" "" "" ""; return 0; }
+  git ls-files -z -- $ROOT_FILES .platform/adapters | lines | export_blobs "" "$in/files" ||
+    broke "can't read the staged files"
+  mv "$in/files/.platform/adapters" "$in/adapters" || broke "can't find .platform/adapters"
+  tools entries "$in"
+}
+
+lint() {
+  local base ref
+  if git rev-parse -q --verify HEAD >/dev/null && ref=$(main_ref) && base=$(git merge-base HEAD "$ref"); then
+    need_settings "$base"
+  fi
+  only_code <"$SCRATCH/scanned" >"$SCRATCH/code"
+  if [ ! -s "$SCRATCH/code" ]; then
+    check pass lint "" "no code files" ""
+    return
+  fi
+  git diff --no-ext-diff --name-only -z | lines >"$SCRATCH/unstaged"
+  in_both "$SCRATCH/unstaged" "$SCRATCH/code" >"$SCRATCH/partly"
+  if [ -s "$SCRATCH/partly" ]; then
+    echo "Warning: these files also have changes that aren't staged. lint reads the files as they are now, so its result may differ:"
+    sed 's/^/  /' "$SCRATCH/partly"
+  fi
+  run_lint "$SCRATCH/code"
+  case $? in
+    0) check pass lint "" "" "" ;;
+    69) check unchecked lint project/commands/lint.md "lint is unavailable in this repo" "" ;;
+    78) check fail lint project/commands/lint "lint isn't filled in" "Fill it in as its comments say" ;;
+    *)
+      head -n 200 "$SCRATCH/lint"
+      check fail lint "" "lint found problems in the staged files" "Fix what it printed above. The full output is in $TOOL_LOG" ;;
+  esac
+}
+
+need_settings ""
+staged_files
+step guard "$PLATFORM/guard" staged
+scan
+if ! develop; then
+  entries
+  lint
+  step index "$PLATFORM/bin/index" --staged
+fi
+report pre-commit
+exit $?

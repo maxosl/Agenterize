@@ -1,0 +1,10 @@
+#!/bin/sh
+# Only checks the syntax, and that nobody left a TODO.
+[ $# -gt 0 ] || set -- $(git ls-files '*.js')
+bad=0
+for file in "$@"; do
+  case $file in *.js) ;; *) continue ;; esac
+  node --check "$file" 2>/dev/null || { echo "$file:1: syntax error"; bad=1; }
+  if grep -n TODO "$file" /dev/null | sed 's/:\([0-9]*\):.*/:\1: finish this TODO/' | grep .; then bad=1; fi
+done
+exit $bad

@@ -109,7 +109,13 @@ class Judge(Case):
         # What is left of the template doesn't count.
         self.assertIn(["fail", "lint"], [c[:2] for c in self.judge(xml, REVIEW + "- lint: <reason>\n", lint="1", test="1")])
         blank = self.judge(xml, REVIEW.replace("ABC-1: met. test", "ABC-1: met. <evidence: the test and what it asserts>"), test="1")
-        self.assertTrue(any("no `met` line for ABC-1" in check[3] for check in blank))
+        self.assertTrue(any("no line `- ABC-1: met. <evidence>`" in check[3] for check in blank))
+        # Only the word "met" itself counts.
+        for line, fine in (("met", True), ("Met. x", True), ("met: x", True), ("met? no", False), ("met only for some", False), ("metal", False)):
+            found = self.judge(xml, excused.replace("ABC-1: met. test", f"ABC-1: {line}"), test="1", lint="1")
+            self.assertEqual(fine, self.failures(found) == [], line)
+        found = self.judge(xml, excused.replace("- ABC-1: met", "- ABC-1 (no test: hard): met"), test="1", lint="1")
+        self.assertEqual([], self.failures(found))
         # An excused failure doesn't prove a criterion.
         xml = self.xml(self.case("ABC-1", "<failure/>"), self.case("ABC-2"))
         self.assertEqual(["ABC-1"], [c[1] for c in self.failures(self.judge(xml, REVIEW + "- test: t ABC-1\n", test="1"))])
@@ -149,8 +155,8 @@ class Judge(Case):
             (None, "Review missing for orders."),
             (REVIEW.replace("v1", "v0"), "Review out of date for orders"),
             (REVIEW.replace("approved", "changes-needed"), "Review asked for changes for orders."),
-            (REVIEW.replace("ABC-2: met", "ABC-2: not met"), "no `met` line for ABC-2"),
-            (REVIEW.replace("- ABC-2: met", "- ABC-2: met\n- ABC-2: not met"), "no `met` line for ABC-2"),
+            (REVIEW.replace("ABC-2: met", "ABC-2: not met"), "no line `- ABC-2: met. <evidence>`"),
+            (REVIEW.replace("- ABC-2: met", "- ABC-2: met\n- ABC-2: not met"), "no line `- ABC-2: met. <evidence>`"),
             (REVIEW.replace("commit: c1\n", ""), "Review unreadable for orders: the header has no `commit`"),
             ("approved", "Review unreadable for orders"),
         ):

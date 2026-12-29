@@ -1,0 +1,4 @@
+#!/bin/sh
+out="${PLATFORM_OUT:-$(git rev-parse --absolute-git-dir)/platform}"
+mkdir -p "$out/test"
+exec node --test --test-reporter=junit --test-reporter-destination="$out/test/node.xml" --test-reporter=spec --test-reporter-destination=stdout

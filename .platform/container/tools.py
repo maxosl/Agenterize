@@ -541,7 +541,7 @@ class Review:
             return
         unmet = set()
         for line in section(lines, "Criteria"):
-            match = re.match(r"- ([A-Z]{3,6}-[0-9]+): (met\b[. ]*)?(.*)", line)
+            match = re.match(r"- ([A-Z]{3,6}-[0-9]+)(?: \(no test: .+?\))?: ([Mm]et(?:[.:]|\s*$)\s*)?(.*)", line)
             if match:
                 (self.met if match[2] and not template_text(match[3]) else unmet).add(match[1])
         self.met -= unmet
@@ -606,7 +606,8 @@ def judge():
                        f"Add {prefix}_{number} to the name of the test that proves it")
     if not specs:
         result("fail", "spec", "project/specs/", "this change has no added or edited spec",
-               "Copy .platform/templates/spec.md to project/specs/<feature>/spec.md and fill it in")
+               "Copy .platform/templates/spec.md to project/specs/<feature>/spec.md and fill it in, "
+               "or add a criterion to an existing spec. Changing only its status doesn't count")
 
     # Do the repo's checks pass?
     if lint_status == "0":
@@ -666,10 +667,11 @@ def judge():
             missing = [f"{prefix}-{number}" for number, _ in wanted if f"{prefix}-{number}" not in review.met]
             if missing:
                 result("fail", "review", review.name,
-                       f"Review incomplete for {feature}: no `met` line for {', '.join(missing)}.",
+                       f"Review incomplete for {feature}: no line `- {missing[0]}: met. <evidence>`"
+                       + (f", and none for {', '.join(missing[1:])}." if missing[1:] else "."),
                        "Start a review with the message verify prints")
             else:
-                result("pass", "review", review.name, "approved")
+                result("pass", "review", review.name, f"approved for {feature}")
 
 
 # ---------------------------------------------------------------- the platform's entries in root files

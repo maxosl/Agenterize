@@ -1,0 +1,21 @@
+#!/bin/sh
+# Only checks the syntax, and that nobody left a TODO.
+[ $# -gt 0 ] || set -- $(git ls-files '*.py')
+exec python3 - "$@" <<'END'
+import ast, sys
+bad = 0
+for name in sys.argv[1:]:
+    if not name.endswith(".py"):
+        continue
+    text = open(name).read()
+    try:
+        ast.parse(text)
+    except SyntaxError as error:
+        print(f"{name}:{error.lineno}: syntax error")
+        bad = 1
+    for number, line in enumerate(text.splitlines(), 1):
+        if "TODO" in line:
+            print(f"{name}:{number}: finish this TODO")
+            bad = 1
+sys.exit(bad)
+END

@@ -83,6 +83,10 @@ Settled while building. The first three were asked and answered on 29 December 2
 38. **For a push only the target counts.** A tag that is pushed to a branch is checked like any other commit. Git's notes (`refs/notes/`) are skipped like tags.
 39. **`setup` keeps a changed platform hook in `STATE/replaced/`** when it replaces it, and counts a link in the hooks folder as the repo's own hook.
 40. **Known gaps of the secret scan:** git runs no `pre-commit` for `rebase --continue`, a clean `cherry-pick` or `revert`, and Betterleaks leaves out some files by itself, such as lock files, images and `node_modules/`. The README says so.
+41. **A spec counts as added or edited only if something besides its `status:` differs from the base,** as in the code version. Otherwise finishing a spec that was opened again would lose the verdict. Work under an old spec needs a new or changed criterion.
+42. **To find the main branch, `verify` and `pre-push` read `main-branch` from the commit they judge,** because the base isn't known yet.
+43. **`verify` stops without a verdict if the files or the commit changed while `lint` and `test` ran,** if old results can't be deleted, or if a result file can't be read. Only one `verify` runs at a time in a checkout.
+44. **Known limits of excused failures:** tests with the same `classname` and `name` can't be told apart, and a failure that a test runner reports only through its exit code goes unnoticed next to an excused one. Numbers in the name of a group count only if the runner puts them into `classname` or `name`.
 
 ## 3. Files
 
@@ -498,7 +502,7 @@ Both refuse to run with uncommitted changes, including untracked files that git 
 1. Find the base and the change. If the change doesn't touch code: "No code changed. Nothing to verify", exit `0`.
 2. **Lint:** run `lint` with the code files the change added or edited. If there are none, for example because files were only deleted, skip it. **Never call it without files, because that checks everything.**
 3. **Test:** empty `STATE/test/`, then run `test`.
-   - If the last run had the same code version and both `lint` and `test` passed, reuse those results and say so. This makes the run after a review quick.
+   - If the last run had the same code version and base, and both `lint` and `test` passed, also by what the result files say, reuse those results and say so. This makes the run after a review quick.
 4. **Judge** in the container: test results, criteria and reviews. `facts` holds the code version, the list of specs the change added or edited, and the exit status of `lint` and `test`.
 5. Save the verdict under the code version, print the result, and exit `0` for done or `1` for not done.
 
@@ -592,7 +596,7 @@ verdict: approved
 1. <file and line, what is wrong, the evidence, what would fix it>
 ```
 
-- `verify` reads the header, the lines `- PREFIX-N: met`, and the two kinds of line under "Failures not caused by this change". The rest is for the agent.
+- `verify` reads the header, the lines `- PREFIX-N: met` where `met` is followed by a full stop, a colon or nothing, and the two kinds of line under "Failures not caused by this change". The rest is for the agent.
 - If the change edits several specs, each needs its own review file.
 - The agent deletes the review file at the end, see 10.5. If the code changes later, it needs a new review anyway.
 

@@ -55,6 +55,7 @@ start_state() {
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  trap 'exit 141' PIPE
   rm -rf "$SCRATCH"
   mkdir -p "$SCRATCH" "$STATE/results" "$STATE/logs" || broke "can't write to $STATE"
   TOOL_LOG=$STATE/logs/$TOOL.log
@@ -377,9 +378,11 @@ need_main_ref() {
   main_ref || broke "can't find the main branch" "Set main-branch in project/settings"
 }
 
-# change_base <commit>: the merge base of the commit and the main branch.
+# change_base <commit>: the merge base of the commit and the main branch. The base isn't known
+# yet, so the commit's own settings say which branch that is.
 change_base() {
   local ref
+  need_settings "$1"
   ref=$(need_main_ref) || exit 2
   git merge-base "$1" "$ref" && return 0
   if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
@@ -633,6 +636,16 @@ project_command() {
   CHILD=
   { printf '== project/commands/%s (exit code %s)\n' "$name" "$status"; cat "$SCRATCH/output"; } >>"$TOOL_LOG"
   return $status
+}
+
+# spec_text <commit> <path>: a spec without the status in its header, or nothing if the commit
+# doesn't have it.
+spec_text() {
+  git cat-file blob "$1:$2" 2>/dev/null | cawk '
+    NR == 1 && /^---\r?$/ { header = 1; print; next }
+    header && /^---\r?$/ { header = 0 }
+    header && /^status:/ { next }
+    { print }'
 }
 
 # in_both <file> <file>: the lines that are in both.

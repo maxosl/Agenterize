@@ -1,0 +1,2 @@
+#!/bin/sh
+node --version >/dev/null || { echo "Install Node 20 or newer"; exit 1; }

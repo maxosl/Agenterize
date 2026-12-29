@@ -1,0 +1,2 @@
+#!/bin/sh
+[ -x .venv/bin/pytest ] || { python3 -m venv .venv && .venv/bin/pip install -q pytest; }

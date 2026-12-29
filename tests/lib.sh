@@ -2,7 +2,7 @@
 
 SH=sh
 SOURCE=$(cd "$(dirname "$0")/.." && pwd -P)
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/platform-tests.XXXXXX")
+WORK=$(mktemp -d "${TEST_ROOT:-${TMPDIR:-/tmp}}/platform-tests.XXXXXX")
 WORK=$(cd "$WORK" && pwd -P)
 PASSED=0
 FAILED=0

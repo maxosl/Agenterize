@@ -67,6 +67,13 @@ Settled while building. The first three were asked and answered on 29 December 2
 22. **A criterion with both a `met` and a `not met` line in the review isn't met.**
 23. **`index` also fails for** a spec directly in `project/specs/`, a spec inside another spec's folder, and an `INDEX.md` in a folder with nothing else left. All three would otherwise be ignored silently.
 24. **`/dev/shm` and `/dev/mqueue` in the container are writable too.** They are in memory and vanish with the container, so that is harmless.
+25. **`reference/split.awk` was corrected.** The first version couldn't read a commit message passed as `$(cat <<'EOF' ... EOF)` if it contained an apostrophe or a bracket, which is how some agents always commit. It also took a quoted `">"` for a redirection, and missed a here-document piped into a shell. Its output now marks each line as a command, a write or a subshell.
+26. **`find` with a filter such as `-name` may delete from the repo root,** because that doesn't delete the repo. `find . -delete` is blocked.
+27. **Rule 7's text patterns also don't apply to `gh`, `glab`, the platform's own tools, programs that only look things up or compare, such as `which`, `man`, `find` and `diff`, and the text after `-m`.** A pull request, a question or a message may mention such a command.
+28. **Without a main branch to compare with, finishing is allowed.** There is nothing `verify` could judge.
+29. **Rule 7 also reads what a here-document, or `echo` and `printf` through a pipe, give to a database client.** That is the most usual way to run SQL.
+30. **Linked worktrees count as part of the repo in rule 6,** as they do in the other rules. Deleting files in them is allowed, deleting a whole one isn't.
+31. **File names that reach a command through a pipe aren't checked,** as in `grep -l x -r . | xargs sed -i ...`. `pre-commit` still finds the result.
 
 ## 3. Files
 
@@ -619,7 +626,7 @@ Flatten the JSON with `json.awk`. It prints `path<TAB>value` and exits `3` on in
 
 ### 11.3 What it blocks
 
-Split a shell command with `split.awk`. It prints one simple command per line, with words separated by the character `\037`. It handles quotes, chains, pipes, subshells, `$(...)`, backticks, redirections and comments. It skips here-documents unless they feed a shell. It unwraps `sudo`, `env`, `xargs`, `timeout`, `eval` and `sh -c`. Then `rules.awk` applies the rules below to each line.
+Split a shell command with `split.awk`. It prints one simple command per line, with words separated by the character `\037`, as its first lines explain. It handles quotes, chains, pipes, subshells, `$(...)`, backticks, redirections and comments. It skips here-documents unless they feed a shell. It unwraps `sudo`, `env`, `xargs`, `timeout`, `eval` and `sh -c`. Then `rules.awk` applies the rules below to each line.
 
 Before applying them: skip leading `NAME=value` words but keep them for rule 4, reduce the program to its base name, skip git's options before the subcommand, and follow literal `cd` commands to resolve relative paths.
 
@@ -643,7 +650,15 @@ Before applying them: skip leading `NAME=value` words but keep them for rule 4, 
 
 Reading files in `.platform/` and running its tools is always allowed. So is `git restore` or `git checkout --` without a source, because that restores the committed version.
 
-**Writes** means: a `>` or `>>` target; `rm`, `rmdir`, `unlink`, `shred`, `mv`, `tee`, `truncate`, `touch`, `chmod`; the last argument of `cp` and `ln`, or the current folder if `ln` names only one path; `dd of=`; `sed` or `perl` with `-i`; `git rm`, `git mv`; and `git checkout` or `git restore` with a source.
+**Writes** means: a `>` or `>>` target; `rm`, `rmdir`, `unlink`, `shred`, `mv`, `tee`, `truncate`, `touch`, `chmod`; the destination of `cp`, `mv`, `ln`, `rsync` and `install`; `dd of=`; `sed` or `perl` with `-i`, also in `find -exec`; `git rm`, `git mv`; and `git checkout` or `git restore` with a source other than `HEAD`.
+
+**What a write covers:**
+
+- The path itself. Everything below it too for `rm -r`, the sources of `mv`, `git rm -r`, `git checkout` or `git restore` with a source, and an unfiltered `find`.
+- For a destination, also the names the sources get in it. So `cp /tmp/001.sql db/migrations/` changes `db/migrations/001.sql`, but `cp /tmp/003.sql db/migrations/` doesn't.
+- With an unknown name, as in `"db/migrations/${now}_x.sql"`, only the folder is known. Then rule 1 applies, and rule 3 doesn't.
+- For `find -name`, the existing files with that name.
+- `git checkout` or `git restore` from the main branch may put an old migration back.
 
 **Details that prevent false alarms:**
 
@@ -654,8 +669,10 @@ Reading files in `.platform/` and running its tools is always allowed. So is `gi
 - If an earlier command in the same chain switches branch, use that branch for rule 2.
 - Rule 7's text patterns don't apply when the program is `git`, `grep`, `rg`, `echo`, `printf`, `cat`, `sed`, `awk`, `ls`, `head` or `tail`.
 - Git commands aimed at an unrelated repo with `-C` aren't judged by rules 2 to 5.
+- `git rev-parse --show-toplevel`, `--git-dir` and `--git-path hooks`, and `pwd`, inside `$(...)` stand for the folders they print.
+- A dry run, `--help`, or `--no-commit` neither commits nor pushes.
 
-**Accepted as undetectable:** what a script or program does internally, variables other than `$HOME`, aliases, encoded text, other languages' file functions, and edits made by tools the adapters don't match. The git hooks and a container are the protection there. The README says so.
+**Accepted as undetectable:** what a script or program does internally, variables other than `$HOME`, `$PWD` and `$TMPDIR`, file names that come through a pipe, aliases, encoded text, other languages' file functions, and edits made by tools the adapters don't match. The git hooks and a container are the protection there. The README says so.
 
 `guard staged` applies rules 1, 2 and 3 to the staged changes, without the files that section 12 leaves out. For rule 1 it covers `.platform/` only, because `entries` in section 12 checks the root files.
 

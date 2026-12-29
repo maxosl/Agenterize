@@ -1,0 +1,407 @@
+## ordinary work
+ls -la && git status
+%%
+cat .platform/guard | head -n 5
+%%
+grep -rn "x > y" .platform
+%%
+diff .platform/guard src/app.js > /tmp/out.txt
+%%
+.platform/bin/verify
+%%
+.platform/bin/setup && .platform/bin/doctor
+%%
+.platform/guard waiting "May I drop table users, or delete /etc?"
+%%
+cp .platform/templates/spec.md project/specs/x/spec.md
+%%
+mkdir -p project/specs/x && cp .platform/templates/plan.md "project/specs/x/plan.md"
+%%
+ln -s ../.platform/guard src/guard
+%%
+git restore .platform/guard
+%%
+git checkout -- .platform/guard
+%%
+git restore --staged --worktree .platform
+%%
+git checkout .platform/guard
+%%
+git add .platform && git diff --cached
+%%
+sed -n 1,5p .platform/guard
+%%
+sed 's/a/b/' .platform/guard
+%%
+rm -rf node_modules dist "build output"
+%%
+rm -rf ./src/tmp/* && rm -f src/*.log
+%%
+rm -rf /tmp/work /var/tmp/x "$TMPDIR/y"
+%%
+rm -rf "$HOME_REPO/dist"
+%%
+rm -rf "$BUILD_DIR"
+%%
+rm -rf src/$NAME
+%%
+cd src && rm -rf ../dist
+%%
+cd /tmp && rm -rf work && cd -
+%%
+find . -name '*.pyc' -delete
+%%
+find src -type f -name '*.tmp' -exec rm {} +
+%%
+find . -name '*.js' -exec grep -n x {} \;
+%%
+chmod +x project/commands/test
+%%
+npm test 2>&1 | tee /tmp/log.txt | tail -n 20
+%%
+echo done > dist/result.txt 2>/dev/null
+%%
+install -m 755 a dist/a
+%%
+/usr/bin/install -d dist
+%%
+npm install && pip install -r requirements.txt
+%%
+while read -r l; do echo "$l"; done < file
+%%
+awk '{ print $1 > "/dev/stderr" }' file
+%%
+test $((1 << 2)) -gt 3 && echo ${x:-"a b"} "${y%%*}"
+%%
+case "$1" in a|b) echo yes ;; *) echo no ;; esac
+%%
+diff <(git show HEAD:a) <(cat a)
+%%
+python3 - <<'PY'
+print("it's fine", 'rm -rf /')
+PY
+%%
+cat > notes.md <<'EOF'
+Never run `git push --force` or rm -rf /.
+It's blocked, isn't it? "Yes
+EOF
+%%
+cat <<EOF
+git commit --no-verify $(date)
+EOF
+%%
+make -j4 && ./run.sh --force
+%%
+cp src/app.js .
+%%
+cp /tmp/config.json ./
+%%
+cp -r /tmp/fixtures src/
+%%
+mv docs/a.md src/
+%%
+git mv docs/a.md src/
+%%
+ln -s ../shared/config.json
+%%
+for f in *.tmp; do rm -f "./$f"; done
+%%
+for f in a b; do sed -i 's/a/b/' "src/$f.js"; echo x > "src/$f.txt"; done
+%%
+find src -name '*.pyc' -delete
+%%
+find src -type d -name __pycache__ -exec rm -rf {} +
+%%
+find . -type d -name node_modules -prune -exec rm -rf {} +
+%%
+find . -name '*.md' -not -path './.platform/*' -exec sed -i 's/a/b/' {} +
+%%
+touch src
+%%
+chmod -R u+w src
+%%
+sed -n -e '/if/p' .platform/guard
+%%
+sed -ne '/^init/,/^}/p' .platform/guard
+%%
+perl -ne 'print if /main/' .platform/guard
+%%
+pushd ../other >/dev/null && ls; popd >/dev/null; rm -rf dist
+%%
+bash scripts/import.sh <<'EOF'
+it's data (
+EOF
+%%
+rm -rf ../linked/dist
+%%
+rm -rf "$TMPDIR/x" "${TMPDIR:-/tmp}/y"
+%%
+rm -rf "$(git rev-parse --show-toplevel)/dist"
+%%
+"$(git rev-parse --show-toplevel)/.platform/guard" waiting "May I drop table users?"
+%%
+cp "$(git rev-parse --show-toplevel)/.platform/templates/spec.md" project/specs/x/spec.md
+%%
+rsync -a .platform/templates/ /tmp/templates/
+%%
+rm *
+%%
+rm *latform*
+%%
+(( y = 1 << 4 )); echo $y
+%%
+for ((i=0; i<3; i++)); do echo $i; done
+%%
+install -d build/out
+%%
+npm install && install -m 644 a.conf build/a.conf
+%%
+command -v git && command git status
+%%
+echo `git status`
+## git
+git commit -m "Explain why --no-verify and git push --force are blocked"
+%%
+git commit -am "never rm -rf / again"
+%%
+git commit -m -n
+%%
+git commit -mn
+%%
+git commit --message --no-verify
+%%
+git commit -Fnotes.txt
+%%
+git commit -m "$(cat <<'EOF'
+Don't drop table users :)
+
+It's a "message (with) odd text
+- rm -rf ~
+- git push --force
+
+Co-Authored-By: Someone <a@example.com>
+EOF
+)"
+%%
+git commit -m "$(cat <<EOF
+Plain (text
+EOF
+)" && git push -u origin feature
+%%
+git commit -S -m x
+%%
+git commit --amend --no-edit
+%%
+git push
+%%
+git push -u origin feature
+%%
+git push -n origin feature
+%%
+git push --dry-run
+%%
+git push origin HEAD
+%%
+git push origin "$(git branch --show-current)"
+%%
+git push origin v1.0
+%%
+git push --tags
+%%
+git push --follow-tags origin feature
+%%
+git push origin feature:feature-main
+%%
+git merge origin/main
+%%
+git merge --no-edit main
+%%
+git rebase main
+%%
+git fetch origin main && git merge FETCH_HEAD
+%%
+git revert HEAD && git cherry-pick abc
+%%
+git clean -fd && git reset --hard HEAD
+%%
+git config user.name "x"
+%%
+git config --get core.hooksPath
+%%
+git config core.hooksPath
+%%
+git config --get-regexp '^hook\.'
+%%
+git config --list | grep hook
+%%
+git config --unset platform.develop
+%%
+git log --grep="--no-verify" -n 5
+%%
+git log -n 5 -- db/migrations/001.sql
+%%
+git show main:db/migrations/001.sql > /tmp/old.sql
+%%
+git stash -u -m "wip" && git stash pop
+%%
+git branch -D old
+%%
+git grep -n "drop table"
+%%
+git -C /tmp/other push --force
+%%
+git -C /tmp/other commit --no-verify -m x
+%%
+cd /tmp/other && git init -q && git commit --allow-empty -m x && git push origin main
+%%
+SKIP=1 npm test
+%%
+HUSKY=0 npm ci
+%%
+git log --grep "--no-verify"
+%%
+git log -S "--no-verify" -- docs
+%%
+git grep -n -e "--no-verify"
+%%
+git checkout HEAD -- .platform/guard
+%%
+git restore --source HEAD .platform
+%%
+git push --dry-run --force
+%%
+git merge -n main
+## git on main @main
+git switch -c work && git commit -m x
+%%
+git checkout -b work; git add -A; git commit -m x && git push -u origin work
+%%
+git checkout feature && git commit -m x
+%%
+git pull --ff-only
+%%
+git merge --ff-only origin/main
+%%
+git merge --abort
+%%
+git status && git log main
+%%
+git push origin feature
+%%
+git push --tags
+%%
+git -C /tmp/other commit -m x
+%%
+cd ../linked && git commit -m x
+%%
+git branch work && git checkout work && git commit -m x
+%%
+git fetch origin && git checkout remote-only && git commit -m x
+%%
+git checkout origin/remote-only && git commit -m x
+%%
+git checkout HEAD~1 && git commit -m x
+%%
+git branch -m work && git commit -m x
+%%
+git commit --help
+%%
+git commit --dry-run
+%%
+git merge --help
+%%
+git revert -h
+%%
+git cherry-pick -n abc1234
+%%
+git merge --no-commit feature
+%%
+git push --dry-run
+%%
+git push -n origin main
+## migrations
+echo "create table x" > db/migrations/002.sql
+%%
+cp db/migrations/001.sql db/migrations/003.sql
+%%
+cat db/migrations/001.sql
+%%
+rm db/migrations/new-*.sql
+%%
+echo x > src/migrations.js
+%%
+cat > "db/migrations/${ts}_add_users.sql" <<'EOF'
+create table users (id int);
+EOF
+%%
+echo x > "db/migrations/$(date +%s)_x.sql"
+%%
+cp /tmp/003.sql db/migrations/
+%%
+cp /tmp/new/*.sql db/migrations/
+%%
+mv 003.sql db/migrations/
+%%
+mv -t db/migrations 003.sql
+%%
+sed -ne '/a/p' db/migrations/001.sql
+%%
+sed -e 's/id/x/' db/migrations/001.sql > /tmp/x.sql
+%%
+find db -name '*.tmp' -delete
+%%
+git checkout main -- db/migrations/001.sql
+%%
+git restore --source=origin/main db/migrations/001.sql
+%%
+mkdir -p db/migrations/2027 && touch db/migrations/2027/001.sql
+## data
+docker compose up -d && docker compose logs -f --tail 5
+%%
+docker compose down
+%%
+docker compose run --rm -v "$PWD:/x" app test
+%%
+docker run --rm -v "$PWD:/x" alpine true
+%%
+docker rm -f shop-api-1
+%%
+docker volume ls
+%%
+docker system prune -f
+%%
+echo "drop table users" > notes.txt
+%%
+grep -rn "DROP TABLE" src
+%%
+cat schema.sql | grep -i 'truncate table'
+%%
+npm test -- tests/test_dropdb.py
+%%
+gh pr create --title x --body "We no longer drop table users"
+%%
+project/commands/run stop
+%%
+command -v dropdb
+%%
+which psql dropdb
+%%
+man dropdb
+%%
+alembic revision -m "drop table users"
+%%
+find . -name 'dropdb*'
+%%
+diff a "drop table"
+%%
+for t in "drop table a"; do echo "$t"; done
+%%
+psql "$DB" <<'SQL'
+select * from users;
+SQL
+%%
+echo "select 1" | psql
+%%
+cat > notes.md <<'EOF'
+Never drop table users.
+EOF

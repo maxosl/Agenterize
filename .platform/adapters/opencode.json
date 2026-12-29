@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permissions": [
+    { "action": "edit", "resource": ".platform/*", "effect": "deny" },
+    { "action": "edit", "resource": "*/.platform/*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.platform*", "effect": "deny" },
+    { "action": "shell", "resource": "rm * ~*", "effect": "deny" },
+    { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" },
+    { "action": "shell", "resource": "git commit -n*", "effect": "deny" },
+    { "action": "shell", "resource": "git push *--no-verify*", "effect": "deny" },
+    { "action": "shell", "resource": "git push *--force*", "effect": "deny" },
+    { "action": "shell", "resource": "git push -f*", "effect": "deny" },
+    { "action": "shell", "resource": "git push * -f*", "effect": "deny" },
+    { "action": "shell", "resource": "git push *--delete*", "effect": "deny" },
+    { "action": "shell", "resource": "git push *--mirror*", "effect": "deny" },
+    { "action": "shell", "resource": "git push * +*", "effect": "deny" },
+    { "action": "shell", "resource": "git *core.hooksPath*", "effect": "deny" },
+    { "action": "shell", "resource": "git config *platform.develop*", "effect": "deny" },
+    { "action": "shell", "resource": "docker volume rm *", "effect": "deny" },
+    { "action": "shell", "resource": "docker volume prune *", "effect": "deny" },
+    { "action": "shell", "resource": "docker compose *down *-v*", "effect": "deny" },
+    { "action": "shell", "resource": "docker system prune *--volumes*", "effect": "deny" }
+  ]
+}

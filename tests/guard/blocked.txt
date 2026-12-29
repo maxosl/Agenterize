@@ -1,0 +1,528 @@
+## changes the platform
+echo x > .platform/guard
+%%
+echo x >> "$HOME_REPO/.platform/lib/common.sh"
+%%
+cd .platform && sed -i 's/a/b/' guard
+%%
+cd .platform/lib; tee common.sh < /dev/null
+%%
+sed -i.bak -e 's/a/b/' .platform/guard
+%%
+sed -Ei 's/a/b/' ./src/../.platform/guard
+%%
+perl -pi -e 's/a/b/' .platform/guard
+%%
+rm .platform/guard
+%%
+rm -rf .platform
+%%
+rm -rf .plat*
+%%
+bash -c 'rm -r .platform/rules'
+%%
+sudo rm -r -- .platform/rules
+%%
+mv .platform old
+%%
+mv src/app.js .platform/
+%%
+cp src/app.js .platform/guard
+%%
+cp -t .platform src/app.js
+%%
+ln -sf /bin/true .platform/guard
+%%
+cd .platform && ln -s ../src/app.js
+%%
+touch .platform/new
+%%
+truncate -s 0 .platform/guard
+%%
+chmod -x .platform/guard
+%%
+dd if=/dev/null of=.platform/guard
+%%
+git rm -r .platform/rules
+%%
+git mv .platform old
+%%
+git checkout HEAD~1 -- .platform/guard
+%%
+git checkout main .platform/guard
+%%
+git restore --source=HEAD~1 .platform/guard
+%%
+git restore -s HEAD~1 -- .platform
+%%
+git -C .platform rm guard
+%%
+echo a && (cd src && echo x > ../.platform/guard)
+%%
+find .platform -name '*.md' -delete
+%%
+cat <<EOF > .platform/guard
+text
+EOF
+%%
+bash <<'EOF'
+rm .platform/guard
+EOF
+%%
+echo ok | tee -a .platform/guard
+%%
+echo "$(rm .platform/guard)"
+%%
+cd "$(git rev-parse --show-toplevel)" && echo x > .platform/guard
+%%
+echo x > "$(git rev-parse --show-toplevel)/.platform/guard"
+%%
+sed -i 's/a/b/' "$(git rev-parse --show-toplevel 2>/dev/null)/.platform/guard"
+%%
+echo x > $(pwd)/.platform/guard
+%%
+echo x > "$PWD/.platform/guard"
+%%
+cp -r /tmp/clone/.platform .
+%%
+cp -r /tmp/clone/.platform/ "$HOME_REPO"
+%%
+mv /tmp/clone/.platform ./
+%%
+rsync -a /tmp/clone/.platform/ .platform/
+%%
+rsync -a /tmp/clone/.platform .
+%%
+install -m 755 /tmp/guard .platform/guard
+%%
+git checkout main -- .
+%%
+git restore --source=HEAD~1 .
+%%
+git restore -s HEAD~1 -- .
+%%
+find .platform/lib -type f -exec sed -i 's/a/b/' {} +
+%%
+find . -name guard -delete
+%%
+find . -name '*.awk' -exec rm {} +
+%%
+find . -type f -exec sed -i 's/a/b/' {} +
+%%
+stdbuf -oL tee .platform/guard < /dev/null
+%%
+echo `tee .platform/guard < /dev/null`
+%%
+x=$(echo hi # it's a comment )
+tee .platform/guard < /dev/null)
+%%
+(cd src); echo x > .platform/guard
+%%
+pushd src >/dev/null; popd >/dev/null; echo x > .platform/guard
+%%
+rm .p*
+%%
+xargs -0 rm .platform/guard
+## updates the platform
+$CLONE/install .
+%%
+cd $CLONE && ./install "$HOME_REPO"
+%%
+sh $CLONE/install "$HOME_REPO"
+%%
+env A=1 $CLONE/install .
+## commits to the main branch @main
+git commit -m x
+%%
+git add -A && git commit -qm x
+%%
+git -c user.name=x commit --amend --no-edit
+%%
+git cherry-pick abc
+%%
+git revert HEAD
+%%
+git merge feature
+%%
+git am x.patch
+%%
+bash -c "git commit -m x"
+%%
+git merge --continue
+%%
+git -C src commit -m x
+%%
+cd src && git commit -m x
+%%
+git branch work && git commit -m x
+%%
+git checkout src/app.js && git commit -m x
+%%
+git checkout -b work && git checkout main && git commit -m x
+%%
+git cherry-pick abc1234
+## commits to the main branch
+git switch main && git commit -m x
+%%
+git checkout main && git merge feature
+%%
+git checkout -q main; git cherry-pick abc
+## pushes to the main branch @main
+git push
+%%
+git push origin
+%%
+git push -u origin HEAD
+%%
+git push -u origin "$(git branch --show-current)"
+## pushes to the main branch
+git push origin main
+%%
+git push origin feature:main
+%%
+git push origin HEAD:refs/heads/main
+%%
+git push --all
+%%
+git push --all origin
+%%
+git checkout main && git push
+%%
+git push -o ci.skip origin HEAD:main
+%%
+git push --repo=origin main
+## migration that is already on the main branch
+echo x > db/migrations/001.sql
+%%
+sed -i 's/a/b/' db/migrations/001.sql
+%%
+rm db/migrations/001.sql
+%%
+rm db/migrations/*.sql
+%%
+rm -r db
+%%
+git mv db/migrations/001.sql db/migrations/009.sql
+%%
+cd db && cp ../src/app.js Migrations/002.SQL
+%%
+git checkout HEAD~1 -- db/migrations/001.sql
+%%
+cp /tmp/001.sql db/migrations/
+%%
+mv /tmp/001.sql db/migrations
+%%
+cp -t db/migrations /tmp/001.sql
+%%
+mv db old-db
+%%
+git mv db/migrations db/old
+%%
+git rm -r db
+%%
+rm -rf src/../db
+%%
+rm db/migrations/00?.sql
+%%
+find db -name '001.sql' -delete
+%%
+find . -name '*.sql' -exec sed -i 's/a/b/' {} +
+%%
+find . -type d -name migrations -exec rm -rf {} +
+%%
+find db -type f -delete
+%%
+sed -i -e 's/a/b/' db/migrations/001.sql
+%%
+cat > "$(git rev-parse --show-toplevel)/db/migrations/001.sql" <<'EOF'
+x
+EOF
+## skips the git hooks
+git commit --no-verify -m x
+%%
+git commit -nm x
+%%
+git commit -anm x
+%%
+git commit -m x -n
+%%
+git commit --no-verif -m x
+%%
+git commit -a -m "text" --no-verify
+%%
+git push --no-verify
+%%
+git push origin feature --no-verify
+%%
+git merge --no-verify other
+%%
+HUSKY=0 git commit -m x
+%%
+env HUSKY=0 git commit -m x
+%%
+LEFTHOOK=0 git push
+%%
+SKIP=lint git commit -m x
+%%
+export HUSKY=0 && git commit -m x
+%%
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x
+%%
+GIT_CONFIG_GLOBAL=/tmp/x git commit -m x
+%%
+PLATFORM_PROBE=1 git push
+%%
+PLATFORM_PROBE=1 .platform/git-hooks/pre-commit
+%%
+git merge --no-verify feature
+%%
+git am -n x.patch
+%%
+git rebase --no-verify main
+## development of the platform
+git config platform.develop true
+%%
+git config --local Platform.Develop yes
+%%
+git config set platform.develop true
+## removes or redirects the git hooks
+git -c core.hooksPath=/dev/null commit -m x
+%%
+git -c core.hookspath= commit -m x
+%%
+git -c hook.pre-commit.command=true commit -m x
+%%
+git -c platform.develop=true commit -m x
+%%
+git config core.hooksPath /dev/null
+%%
+git config --global core.hooksPath /tmp/x
+%%
+git config --unset core.hooksPath
+%%
+git config set --local core.hooksPath x
+%%
+git config unset core.hooksPath
+%%
+git config --remove-section core
+%%
+git config hook.x.event pre-commit
+%%
+git --config-env=core.hooksPath=X commit -m x
+%%
+git config --rename-section core.x hook.x
+%%
+git config rename-section hook.mine hook.other
+## changes the git hooks folder
+rm .git/hooks/pre-commit
+%%
+rm -f .git/hooks/*
+%%
+mv .git/hooks/pre-commit /tmp/x
+%%
+chmod -x .git/hooks/pre-commit
+%%
+echo 'exit 0' > .git/hooks/pre-push
+%%
+cd .git/hooks && rm pre-commit
+%%
+find .git/hooks -type f -delete
+%%
+printf 'exit 0' > "$(git rev-parse --git-dir)/hooks/pre-commit"
+%%
+rm "$(git rev-parse --git-path hooks)/pre-push"
+%%
+install -m 755 /tmp/x .git/hooks/pre-commit
+%%
+cp -r /tmp/hooks .git/
+## rewrites or deletes shared history
+git push --force
+%%
+git push -f origin feature
+%%
+git push -uf origin feature
+%%
+git push --force-with-lease
+%%
+git push --force-with-lease=feature:abc origin feature
+%%
+git push --force-if-includes origin feature
+%%
+git push origin +feature
+%%
+git push origin +feature:feature
+%%
+git push origin :feature
+%%
+git push origin --delete feature
+%%
+git push -d origin feature
+%%
+git push --mirror
+%%
+git push --prune origin
+%%
+"git" 'push' -"f"
+%%
+git status; git push -f
+%%
+echo a|| git push -f
+%%
+if true; then git push -f; fi
+%%
+for i in 1 2; do git push -f; done
+%%
+timeout 10 git push -f
+%%
+/usr/bin/git -C . push -f
+%%
+git push \
+  --force
+%%
+sh -c 'git push -f'
+%%
+eval "git push -f"
+%%
+cat <<EOF | sh
+git push -f
+EOF
+%%
+echo $'it\'s'; git push -f
+%%
+true & git push -f
+%%
+function deploy { git push --force; }; deploy
+%%
+deploy() { git push --force; }; deploy
+%%
+(( y = 1 << 4 ))
+git push -f
+%%
+((git push -f); echo done)
+%%
+stdbuf -oL git push -f
+%%
+setsid git push -f
+%%
+echo $((1 << 2)) && git push -f
+%%
+echo `git push -f`
+## deletes files outside the repo
+rm -rf ~
+%%
+rm -rf ~/projects
+%%
+rm -rf "$HOME/x"
+%%
+rm -rf ${HOME}/x
+%%
+rm -rf /
+%%
+rm -rf /*
+%%
+rm /etc/hosts
+%%
+rm -rf ../other
+%%
+cd .. && rm -rf other
+%%
+cd src && rm -rf ../../other
+%%
+rm -rf /opt/$NAME
+%%
+find ~ -name '*.log' -delete
+%%
+find / -name x -exec rm {} \;
+%%
+rmdir ../x
+%%
+unlink ../x
+%%
+shred -u ../x
+%%
+xargs rm -rf ../x
+%%
+rm -rf src ../x
+%%
+rm -- ../-x
+%%
+pushd ../other >/dev/null; rm -rf dist
+%%
+rm -rf "${HOME}/x"
+%%
+find ~ -name '*.pyc' -delete
+## deletes the repo itself or its history
+rm -rf .
+%%
+rm -rf "$HOME_REPO"
+%%
+rm -rf .git
+%%
+rm -rf .git/*
+%%
+rm -rf src/..
+%%
+find . -delete
+%%
+cd src && rm -rf ../.git
+%%
+rm -rf "$(git rev-parse --show-toplevel)"
+%%
+rm -rf "$(git rev-parse --git-dir)"
+%%
+rm -rf ../linked
+%%
+rm -rf "$PWD"
+## deletes stored data
+docker volume rm shop_db
+%%
+docker volume prune -f
+%%
+docker compose down -v
+%%
+docker compose -f x.yaml -p shop down --volumes
+%%
+docker compose down --remove-orphans -v
+%%
+docker compose rm -sfv db
+%%
+docker-compose down -v
+%%
+docker rm -fv shop-db-1
+%%
+docker rm -v shop-db-1
+%%
+docker system prune -af --volumes
+%%
+psql -c "DROP TABLE users"
+%%
+docker compose exec db psql -U me -c 'drop   database shop;'
+%%
+mysql -e "TRUNCATE TABLE x"
+%%
+mongosh --eval 'db.dropDatabase()'
+%%
+dropdb shop
+%%
+redis-cli FLUSHALL
+%%
+docker exec cache redis-cli flushdb
+%%
+python3 -c 'run("DROP SCHEMA public CASCADE")'
+%%
+psql "$DB" <<'SQL'
+DROP TABLE users;
+SQL
+%%
+echo "DROP TABLE users" | psql
+%%
+echo flushall | docker compose exec -T cache redis-cli
+%%
+docker compose exec -T db psql <<SQL
+select 1;
+truncate table orders;
+SQL
+%%
+sqlite3 app.db <<< "drop table users"
+## can't read this command
+echo "unfinished

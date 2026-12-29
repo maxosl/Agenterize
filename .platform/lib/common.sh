@@ -5,7 +5,7 @@
 
 # If the user exported one of these names, programs started from here would inherit the
 # script's value. After unset they aren't exported.
-unset TAB NL BAD_NEWLINE ROOT_FILES TOOL REPO_ROOT STATE SCRATCH TOOL_LOG CONTAINER CHILD RESULTS PLATFORM_TOOLS_TAG
+unset TAB NL BAD_NEWLINE ROOT_FILES TOOL REPO_ROOT STATE SCRATCH TOOL_LOG CONTAINER CHILD RESULTS PLATFORM_TOOLS_TAG KEEP_LOG
 
 TAB=$(printf '\t')
 NL='
@@ -52,7 +52,14 @@ start_state() {
   mkdir -p "$SCRATCH" "$STATE/results" "$STATE/logs" || broke "can't write to $STATE"
   TOOL_LOG=$STATE/logs/$TOOL.log
   RESULTS=$SCRATCH/results
-  : >"$TOOL_LOG"
+  if [ -n "${KEEP_LOG:-}" ]; then
+    # guard runs all the time, so its log grows up to 1000 lines instead of starting again.
+    if [ -f "$TOOL_LOG" ] && [ "$(wc -l <"$TOOL_LOG")" -gt 1000 ]; then
+      tail -n 500 "$TOOL_LOG" >"$SCRATCH/log" && cat "$SCRATCH/log" >"$TOOL_LOG"
+    fi
+  else
+    : >"$TOOL_LOG"
+  fi
   : >"$RESULTS"
 }
 
@@ -371,6 +378,24 @@ changed_files() {
     >"$SCRATCH/changed.z" || broke "can't compare $base with $commit"
   lines <"$SCRATCH/changed.z" >"$SCRATCH/changed" || broke "can't read the list of changed files"
   paths_ok "$SCRATCH/changed"
+}
+
+# staged_files: puts the staged paths in $SCRATCH/staged, without those that are the same
+# on the main branch. After a merge with conflicts git stages everything that came from there.
+staged_files() {
+  local ref
+  git diff --cached --no-ext-diff --no-renames --ignore-submodules=none --name-only -z >"$SCRATCH/staged.z" ||
+    broke "can't list the staged files"
+  lines <"$SCRATCH/staged.z" >"$SCRATCH/staged" || broke "can't list the staged files"
+  paths_ok "$SCRATCH/staged"
+  if ref=$(main_ref); then
+    git diff --cached --no-ext-diff --no-renames --ignore-submodules=none --name-only -z "$ref" -- >"$SCRATCH/differ.z" ||
+      broke "can't compare the staged files with $ref"
+    lines <"$SCRATCH/differ.z" >"$SCRATCH/differ" || broke "can't list the staged files"
+    mv "$SCRATCH/staged" "$SCRATCH/staged.all"
+    DIFFER=$SCRATCH/differ cawk 'BEGIN { while ((getline line <ENVIRON["DIFFER"]) > 0) differ[line] = 1 } $0 in differ' \
+      "$SCRATCH/staged.all" >"$SCRATCH/staged" || broke "can't list the staged files"
+  fi
 }
 
 # touches_code <base> <commit>: succeeds if the change contains code, and puts those paths

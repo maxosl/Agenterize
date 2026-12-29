@@ -106,6 +106,10 @@ class Judge(Case):
         stale = excused.replace("reviewed: v1", "reviewed: v0")
         self.assertEqual({"test: t old & slow", "lint", "review"},
                          {c[1] for c in self.failures(self.judge(xml, stale, test="1", lint="1"))})
+        # What is left of the template doesn't count.
+        self.assertIn(["fail", "lint"], [c[:2] for c in self.judge(xml, REVIEW + "- lint: <reason>\n", lint="1", test="1")])
+        blank = self.judge(xml, REVIEW.replace("ABC-1: met. test", "ABC-1: met. <evidence: the test and what it asserts>"), test="1")
+        self.assertTrue(any("no `met` line for ABC-1" in check[3] for check in blank))
         # An excused failure doesn't prove a criterion.
         xml = self.xml(self.case("ABC-1", "<failure/>"), self.case("ABC-2"))
         self.assertEqual(["ABC-1"], [c[1] for c in self.failures(self.judge(xml, REVIEW + "- test: t ABC-1\n", test="1"))])

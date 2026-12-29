@@ -35,7 +35,6 @@ open_repo() {
   start_state
 }
 
-develop() { [ "$(git config --type=bool --get platform.develop 2>/dev/null)" = true ]; }
 note() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >>"$TOOL_LOG"; }
 
 # refuse <reason> <instead>: prints the answer and stops with 1, which means blocked.
@@ -442,12 +441,7 @@ $(old_migrations "$ref" "$SCRATCH/staged")
 END
   fi
   [ -s "$RESULTS" ] || check pass "guard"
-  if [ -n "${PLATFORM_CHECKS:-}" ]; then
-    cat "$RESULTS" >>"$PLATFORM_CHECKS"
-    [ "$(outcome)" = pass ]
-  else
-    report guard
-  fi
+  finish_checks guard
   exit $?
 }
 

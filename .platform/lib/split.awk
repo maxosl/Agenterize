@@ -3,7 +3,7 @@
 #   C <word>...   a simple command. If it only wraps another one (sudo, env, xargs, if),
 #                 the wrapped command is printed instead, with its NAME=value words first
 #   W <path>      the command writes to this file with > or >>
-#   ( and )       a subshell starts or ends
+#   ( and )       a subshell starts or ends. { and } do the same for a group
 #   Q <n>         text number n, such as the inside of $(...), runs from here
 #   R <n>         the commands of text number n follow
 #   P             the output of the last command goes to the next one
@@ -33,6 +33,7 @@ function cmd(  i,j,n,p,r,asg){
     if(W[i] ~ /^[A-Za-z_][A-Za-z0-9_]*\+?=/) { asg=asg SEP flat(W[i]); continue }
     if(base(W[i]) !~ /^(sudo|doas|env|command|builtin|time|nohup|exec|xargs|nice|ionice|stdbuf|setsid|timeout|function|then|do|else|elif|if|while|until|!|\{)$/) break
     p=base(W[i])
+    if(p=="{") print "{"
     if(p=="function") { i++; continue }
     # This only asks where a command is.
     if(p=="command" && W[i+1] ~ /^-p?[vV]/) { print "C" SEP "command"; return }
@@ -41,6 +42,7 @@ function cmd(  i,j,n,p,r,asg){
           (p=="xargs"&&W[i] ~ /^-[InPLsEda]$/) || (p=="nice"&&W[i]=="-n") || (p=="ionice"&&W[i] ~ /^-[cnpPu]$/) || (p=="stdbuf"&&W[i] ~ /^-[ioe]$/) || (p=="timeout"&&W[i] ~ /^-[ks]$/) || (p=="exec"&&W[i]=="-a")) i++ }
     if(p=="timeout" && i<n) i++
   }
+  if(W[i]=="}") { print "}"; return }
   r="C" asg; for(j=i;j<=n;j++) r=r SEP flat(W[j])
   print r
   if(i>n) return

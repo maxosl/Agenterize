@@ -1,0 +1,21 @@
+# Limits and names that the platform's tools use. Each line below shows a default. To change
+# one, remove the # and edit the value. It replaces the default, it isn't added to it.
+#
+# Most entries in one INDEX.md
+# index-entries: 30
+#
+# Most lines in the platform's block in AGENTS.md
+# agents-lines: 200
+#
+# How often an agent that isn't finished is sent back before it may stop
+# finish-refusals: 3
+#
+# Name of the main branch. By default the remote's own, or main, or master
+# main-branch: main
+#
+# Schema migrations. Once on the main branch they can't be edited. In patterns, * matches
+# anything except /, ** matches anything, and case is ignored
+# migrations: **/migrations/**, **/migration/**, **/migrate/**
+#
+# Files that aren't code. Changing them needs no spec, review or verify
+# documentation: **/*.md, **/*.mdx, **/*.rst, **/*.adoc, **/LICENSE, **/LICENSE.txt

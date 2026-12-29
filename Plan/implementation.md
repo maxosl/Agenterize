@@ -74,6 +74,9 @@ Settled while building. The first three were asked and answered on 29 December 2
 29. **Rule 7 also reads what a here-document, or `echo` and `printf` through a pipe, give to a database client.** That is the most usual way to run SQL.
 30. **Linked worktrees count as part of the repo in rule 6,** as they do in the other rules. Deleting files in them is allowed, deleting a whole one isn't.
 31. **File names that reach a command through a pipe aren't checked,** as in `grep -l x -r . | xargs sed -i ...`. `pre-commit` still finds the result.
+32. **`.platform/.gitattributes` and `project/.gitattributes` keep line endings as LF** for the scripts and the indexes. With `core.autocrlf=true` no script would start otherwise. `index` ignores a CR when it compares.
+33. **`index` writes nothing if a check fails,** and doesn't say then whether an index is out of date.
+34. **Text such as `<reason>` that is left from a template doesn't count.** In a criterion it is an error, and in a review it is neither `met` nor an excuse.
 
 ## 3. Files
 
@@ -89,7 +92,7 @@ install  README.md  tests/  Spec/  Plan/ only in this repository
   guard
   git-hooks/pre-commit  git-hooks/pre-push
   lib/common.sh  json.awk  split.awk  rules.awk
-  compose.yaml  .gitignore
+  compose.yaml  .gitignore  .gitattributes
   container/Dockerfile  container/tools.py
   adapters/                 one file per agent config, same relative path as its target
   rules/<ten files>.md  rules/INDEX.md
@@ -98,7 +101,7 @@ install  README.md  tests/  Spec/  Plan/ only in this repository
   onboarding.md  coding.md  reviewing.md
 
 project/
-  overview.md  conventions.md  settings  .gitignore
+  overview.md  conventions.md  settings  .gitignore  .gitattributes
   areas/  decisions/  specs/  reviews/
   commands/setup run lint test  commands/<command>.md
 ```
@@ -107,6 +110,7 @@ project/
 - **In this repository `project/` stays exactly equal to `.platform/templates/project/`,** so someone can clone it and start with onboarding. Never fill it in. For the same reason its `AGENTS.md` always says `Onboarded: no`.
 - `project/.gitignore` contains the single line `/reviews/`. Without the first slash it would also ignore a folder such as `project/areas/reviews/`.
 - `.platform/.gitignore` contains the single line `!*`. Many repos ignore `bin/` or `lib/`, and git would then silently leave out the platform's own folders. This was tested.
+- `.platform/.gitattributes` contains `* text eol=lf`. `project/.gitattributes` says the same for `commands/*` and `INDEX.md`.
 - `areas/`, `decisions/` and `specs/` start with only an `INDEX.md`.
 
 ## 4. Formats
@@ -426,7 +430,7 @@ It fails, naming the file, when:
 - an index has more than `index-entries` entries. The fix says to group files into subfolders by topic, each with an `ABOUT.md`;
 - the platform's block in `AGENTS.md` is longer than `agents-lines`;
 - a spec's prefix isn't 3 to 6 capital letters, is used by another spec, finished ones included, or is one of `HTTP`, `UTF`, `SHA`, `ISO`, `RFC`, `TLS`, `SSL`, `AES`, `RSA`;
-- a spec has no criteria, a duplicate number, or a line under `## Criteria` starting with `- ` that doesn't match 10.3.
+- a spec has no criteria, one that still is the template's text, a duplicate number, or a line under `## Criteria` starting with `- ` that doesn't match 10.3.
 
 ## 9. `fault`
 

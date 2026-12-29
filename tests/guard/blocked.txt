@@ -123,6 +123,16 @@ pushd src >/dev/null; popd >/dev/null; echo x > .platform/guard
 rm .p*
 %%
 xargs -0 rm .platform/guard
+%%
+git restore --source=HEAD~1 -- :/.platform
+%%
+git restore --source=HEAD~1 -- ':(top).platform'
+%%
+git restore --source HEAD~1 :/
+%%
+find .platform -type f -exec sh -c 'rm "$1"' _ {} \;
+%%
+rm .platform/{guard,compose.yaml}
 ## updates the platform
 $CLONE/install .
 %%
@@ -237,6 +247,14 @@ sed -i -e 's/a/b/' db/migrations/001.sql
 cat > "$(git rev-parse --show-toplevel)/db/migrations/001.sql" <<'EOF'
 x
 EOF
+%%
+git checkout HEAD~1 -- ':/db/migrations/001.sql'
+%%
+rm db/migrations/{001,009}.sql
+%%
+cp /tmp/x/{001,009}.sql db/migrations/
+%%
+find db/migrations -exec sh -c 'rm "$1"' _ {} \;
 ## skips the git hooks
 git commit --no-verify -m x
 %%
@@ -524,5 +542,15 @@ truncate table orders;
 SQL
 %%
 sqlite3 app.db <<< "drop table users"
+%%
+{ echo "drop table users;"; } | psql app
+%%
+{ echo "begin;"; echo "drop table users;"; echo "commit;"; } | psql app
+%%
+(echo "drop table users;"; echo "commit;") | psql app
+%%
+echo "drop table users;" | tee /tmp/q.sql | psql app
+%%
+echo "drop table users;" | cat | psql app
 ## can't read this command
 echo "unfinished

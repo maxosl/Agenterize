@@ -141,11 +141,19 @@ function deletes(word, dir, how,  p, q, part) {
 # ---------------------------------------------------------------- words of the current command: a[from..n]
 
 # Collects the words that aren't options in pos[1..npos]. Words after -- always count.
+# A word such as a.{js,css} becomes several.
+function add_words(word,  inner, before, after, m, i, part) {
+  if (match(word, /[{][^{}]*,[^{}]*[}]/) && substr(word, RSTART - 1, 1) != "$") {
+    before = substr(word, 1, RSTART - 1); inner = substr(word, RSTART + 1, RLENGTH - 2); after = substr(word, RSTART + RLENGTH)
+    m = split(inner, part, ",")
+    for (i = 1; i <= m && npos < 1000; i++) add_words(before part[i] after)
+    return }
+  pos[++npos] = word }
 function positionals(from,  i, plain) { npos = 0; plain = 0
   for (i = from; i <= n; i++) {
     if (!plain && a[i] == "--") { plain = 1; continue }
     if (!plain && a[i] ~ /^-./) continue
-    pos[++npos] = a[i] } }
+    add_words(a[i]) } }
 function has(from, word,  i) { for (i = from; i <= n && a[i] != "--"; i++) if (a[i] == word) return 1; return 0 }
 # Git accepts a long option cut short, as long as it is clear which one is meant.
 function long(word, full, least) { sub(/=.*/, "", word); return length(word) >= least && index(full, word) == 1 }
@@ -269,6 +277,13 @@ function git_checkout(sub_, from, dir,  i, w, name, dashes, before, t, source, f
   if (npos > 1 && !(rule1 && first != "" && under(first, root "/.platform")))
     from_source(pos[1], 2, dir)
 }
+# Git's own marks in front of a path: :/x and :(top)x start at the root of the repo.
+function pathspec(word) {
+  if (word ~ /^:\([^)]*top[^)]*\)/) { sub(/^:\([^)]*\)\/?/, "", word); return "$(TOP)/" word }
+  if (word ~ /^:\([^)]*exclude/ || word ~ /^:[!^]/) return ""
+  if (sub(/^:\([^)]*\)/, "", word)) return word
+  if (sub(/^:\//, "", word)) return "$(TOP)/" word
+  return word }
 # pos[first..npos] get the content they have in another commit.
 function from_source(source, first, dir,  i, p, how) {
   if (source == "HEAD" || source == "@") return
@@ -276,7 +291,7 @@ function from_source(source, first, dir,  i, p, how) {
   sub(/^refs\//, "", source); sub(/^heads\//, "", source); sub(/^remotes\//, "", source)
   how = "tree"; if (is_main(source)) how = "folder"
   sub(/^[^\/]*\//, "", source); if (is_main(source)) how = "folder"
-  for (i = first; i <= npos; i++) { p = resolve(pos[i], dir); if (!covers_platform(p)) writes(p, partial ? "folder" : how) }
+  for (i = first; i <= npos; i++) { p = resolve(pathspec(pos[i]), dir); if (!covers_platform(p)) writes(p, partial ? "folder" : how) }
 }
 # git branch: remembers new names, because a later command can switch to them.
 function git_branch(from, dir,  i, t) {
@@ -369,6 +384,9 @@ function find(from, dir,  i, k, w, deleting, changing, filtered, names, starts, 
     if (w ~ /^-(exec|execdir|ok|okdir)$/) { w = base(a[i + 1])
       if (w ~ /^(rm|rmdir|unlink|shred)$/) deleting = 1
       if (w ~ /^(mv|tee|truncate|touch|chmod)$/) changing = 1
+      if (w ~ /^(ba|da|z|k)?sh$/) for (k = i + 2; k <= n; k++) {
+        if (a[k] ~ /(^|[^A-Za-z0-9_.-])(rm|rmdir|unlink|shred)[ \t]/) deleting = 1
+        if (a[k] ~ /(^|[^A-Za-z0-9_.-])(mv|tee|truncate|sed[ \t]+-[a-zA-Z]*i|perl[ \t]+-[a-zA-Z]*i)[ \t]/) changing = 1 }
       if (w == "sed" || w == "perl") for (k = i + 2; k <= n; k++) if (a[k] ~ /^(-[a-zA-Z0-9]*i|--in-place)/) changing = 1 }
     if (w ~ /^-(name|iname)$/) { filtered = 1; i++; if (!no && a[i + 1] != "-prune") name_[++names] = a[i] }
     else if (w ~ /^-(path|ipath|wholename|iwholename)$/) { filtered = 1; i++; if (index(a[i], ".platform") && (no || a[i + 1] == "-prune")) own = 0 }
@@ -391,7 +409,7 @@ function moves(from, dir, move,  dest, i) {
   dest = move ? target_folder(from) : ""
   positionals(from)
   if (move && dest == "" && npos > 1) dest = pos[npos--]
-  for (i = 1; i <= npos; i++) writes_word(pos[i], dir, move || recursive(from) ? "tree" : "file")
+  for (i = 1; i <= npos; i++) writes_word(pathspec(pos[i]), dir, move || recursive(from) ? "tree" : "file")
   if (dest != "") into(dest, dir, "file")
 }
 
@@ -430,8 +448,10 @@ function command(  i, p, name, t, own) {
   own = resolve(p, cwd); own = p ~ /\// && own != "" && under(own, root "/.platform")
   # The text that a pipe brings to a database client.
   if (piped != "" && client(i - 1)) data_text(piped)
-  piped = ""
-  if (name == "echo" || name == "printf") echoed = said(i)
+  passed = piped; piped = ""
+  if (name == "echo" || name == "printf") { echoed = said(i); group = group " " echoed }
+  # These pass on what they get.
+  else if (passed != "" && name ~ /^(cat|tee|sed)$/) { echoed = passed; group = group " " echoed }
   if (name == "install" && p ~ /\// && resolve(p, cwd) != "") print "INSTALL\t" parent(resolve(p, cwd))
   if (name ~ /^(ba|da|z|k|a)?sh$/ || name == "." || name == "source") {
     for (t = i; t <= n && a[t] ~ /^-/; t++) if (a[t] ~ /^-[A-Za-z]*c$/) return
@@ -491,6 +511,9 @@ BEGIN {
   if (tmpdir != "" && normal(tmpdir) != "/") temp[++temps] = normal(tmpdir)
   cwd = normal(ENVIRON["G_CWD"])
 }
+$1 == "{" || $1 == "(" { group = "" }
+$1 == "}" || $1 == ")" { echoed = group }
+$1 == "{" || $1 == "}" { next }
 $1 == "(" { depth++; saved[depth] = cwd; saved_stack[depth] = pushed; next }
 $1 == ")" { if (depth) { cwd = saved[depth]; pushed = saved_stack[depth--] } next }
 $1 == "Q" { later[$2] = cwd; next }

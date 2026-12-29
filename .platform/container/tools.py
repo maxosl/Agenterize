@@ -145,7 +145,7 @@ def section(lines, title):
 
 def criteria(prefix, lines):
     """Returns (number, reason why there is no test or None) for each criterion."""
-    good = re.compile(rf"- {prefix}-([0-9]+)(?: \(no test: (.+?)\))?: .+")
+    good = re.compile(rf"- {prefix}-([0-9]+)(?: \(no test: (.+?)\))?: (.+)")
     meant = re.compile(rf"\s*[-*+]\s+{prefix}-[0-9]+\s*(:|\(no test)")
     found, seen = [], set()
     for line in section(lines, "Criteria"):
@@ -155,6 +155,8 @@ def criteria(prefix, lines):
             if line.startswith("- ") or meant.match(line):
                 raise Problem(f"this criterion isn't written as `- {prefix}-1: text`: {line.strip()}")
             continue
+        if template_text(match[2]) or template_text(match[3]):
+            raise Problem(f"{prefix}-{match[1]} still has the template's text")
         if int(match[1]) in seen:
             raise Problem(f"{prefix}-{match[1]} is used twice")
         seen.add(int(match[1]))
@@ -162,6 +164,11 @@ def criteria(prefix, lines):
     if not found:
         raise Problem("there are no criteria under `## Criteria`")
     return found
+
+
+def template_text(text):
+    """Says whether this is still a placeholder such as <reason>."""
+    return bool(text and re.fullmatch(r"<[^<>]*>", text.strip()))
 
 
 def spec_prefix(values):
@@ -213,6 +220,8 @@ class Index:
                 if need(values, "status", ("active", "replaced")) == "replaced":
                     other = need(values, "replaced-by")
                     beside = posixpath.normpath(posixpath.join(posixpath.dirname(name), other))
+                    if name in (beside, "project/decisions/" + other):
+                        raise Problem("`replaced-by` names this decision itself")
                     if beside not in self.tracked and "project/decisions/" + other not in self.tracked:
                         raise Problem(f"`replaced-by` names {other}, which doesn't exist")
                     return None
@@ -507,14 +516,14 @@ class Review:
             return
         unmet = set()
         for line in section(lines, "Criteria"):
-            match = re.match(r"- ([A-Z]{3,6}-[0-9]+): (met\b)?", line)
+            match = re.match(r"- ([A-Z]{3,6}-[0-9]+): (met\b[. ]*)?(.*)", line)
             if match:
-                (self.met if match[2] else unmet).add(match[1])
+                (self.met if match[2] and not template_text(match[3]) else unmet).add(match[1])
         self.met -= unmet
         for line in section(lines, "Failures not caused by this change"):
             if line.startswith("- test: "):
                 self.tests.add(one_line(line[len("- test: "):]))
-            elif re.match(r"- lint: \S", line):
+            elif re.match(r"- lint: \S", line) and not template_text(line[len("- lint: "):]):
                 self.lint = True
 
 

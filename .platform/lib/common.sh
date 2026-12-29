@@ -522,3 +522,24 @@ generated_files() {
     left > 0 { print >>file; if (!--left) close(file); next }
     $1 == "FILE" { file = ENVIRON["OUT"] "/" $2; left = $3 }' "$SCRATCH/answer" || broke "can't write the generated files"
 }
+
+# ---------------------------------------------------------------- parts that several tools share
+
+# finish_checks <tool>: ends a tool that pre-commit can also run as one of its steps. Then
+# PLATFORM_CHECKS names the file that collects the checks for one report.
+finish_checks() {
+  if [ -n "${PLATFORM_CHECKS:-}" ]; then
+    cat "$RESULTS" >>"$PLATFORM_CHECKS"
+    [ "$(outcome)" = pass ]
+  else
+    report "$1"
+  fi
+}
+
+# export_index <folder>: writes the files of git's index whose paths, one per line, are on
+# standard input to a folder.
+export_index() {
+  LC_ALL=C tr '\n' '\0' | git checkout-index -q -f -z --stdin --prefix="$1/"
+}
+
+develop() { [ "$(git config --type=bool --get platform.develop 2>/dev/null)" = true ]; }

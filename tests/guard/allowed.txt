@@ -159,6 +159,16 @@ npm install && install -m 644 a.conf build/a.conf
 command -v git && command git status
 %%
 echo `git status`
+%%
+{ echo a; echo b; } > notes.txt
+%%
+if true; then { ls; }; fi
+%%
+mkdir -p src/{a,b} && touch src/{a,b}/index.js
+%%
+find src -name '*.js' -exec sh -c 'wc -l "$1"' _ {} \;
+%%
+git checkout HEAD~1 -- ':(exclude).platform' src
 ## git
 git commit -m "Explain why --no-verify and git push --force are blocked"
 %%
@@ -355,6 +365,8 @@ git checkout main -- db/migrations/001.sql
 git restore --source=origin/main db/migrations/001.sql
 %%
 mkdir -p db/migrations/2027 && touch db/migrations/2027/001.sql
+%%
+touch db/migrations/{003,004}.sql
 ## data
 docker compose up -d && docker compose logs -f --tail 5
 %%
@@ -405,3 +417,5 @@ echo "select 1" | psql
 cat > notes.md <<'EOF'
 Never drop table users.
 EOF
+%%
+echo "never drop table users" > notes.md; echo "select 1" | psql app

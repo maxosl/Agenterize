@@ -14,7 +14,7 @@ Contents: 1 Before you start · 2 Decisions · 3 Files · 4 Formats · 5 Shared 
 - **Docker must be usable** by the current user: `docker info` has to succeed. Section 17 says what was tested, on Docker's own engine and on Docker Desktop.
 - **The repository root is the folder that contains `Spec/` and `Plan/`.** It is already a git repository, with `main` as its main branch.
 - **`Spec/` and `Plan/` stay in this repository** and are never installed elsewhere. This document and `reference/` are in `Plan/`.
-- **Before `guard` is active here,** ask the person to run `git config platform.develop true`. Without it, `guard` will correctly refuse your edits to `.platform/`.
+- **Run `git config platform.develop true` yourself, before anything else.** It lets you edit `.platform/` once `guard` is active, see 5.4. The `guard` you build stops agents from turning it on, so in a later clone a person has to do it.
 - **Don't onboard this repository.** Its `AGENTS.md` says `Onboarded: no` for the people who clone it. You are building the platform, so ignore that line and the role files.
 
 ## 2. Decisions

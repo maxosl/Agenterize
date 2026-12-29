@@ -1,5 +1,6 @@
 This repo isn't onboarded yet. Your only task is to fill in `.agentize/project/` for it. Outside
-that folder, change only the "Onboarded" line in AGENTS.md: no code, no configuration.
+that folder, change only the "Onboarded" line in AGENTS.md: no code, no configuration. Commit the files
+that `install` added as they are.
 If you were asked for something else, do this first. Then say that the repo is onboarded
 and that the task can start in a new session, on this branch or after the merge.
 
@@ -16,7 +17,8 @@ and that the task can start in a new session, on this branch or after the merge.
    what the repo already has, and run each one to show that it works. Let two checkouts
    run at once: Docker chooses the ports, and each checkout has its own project name.
    If `lint` finds problems in existing code, make narrow exceptions for them in the
-   checker's settings. `run` also starts dependencies the code can do without.
+   checker's settings. `run` also starts dependencies the code can do without. Write no
+   passwords into these files, also not for local use, because the commit hook refuses them.
 4. If the repo has its own git hooks, find out how it manages them. Make
    `.agentize/project/commands/setup` connect `.agentize/git-hooks/pre-commit` and `pre-push` in
    every clone, next to the existing hooks, passing on arguments and standard input. If

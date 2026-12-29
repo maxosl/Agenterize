@@ -108,6 +108,7 @@ Settled while building. The first three were asked and answered on 29 December 2
     - `HEAD:.agentize/guard` tells whether the platform is committed, because `.agentize/` can also exist with only the notes in it.
     - OpenCode's patterns name the platform's files one by one. A pattern for all of `.agentize/` would also cover the notes, and an `allow` after it could undo a stricter rule of the user.
     - The marks `platform:begin` and `platform:end`, `platform.develop`, `PLATFORM_OUT` and the names of the Docker images stay as they are.
+60. **The form of a review stays strict, and `reviewing.md` says so.** In the end-to-end test an approval with "met, by ..." was refused, which cost a whole new review. Accepting it would also accept "met, except ...". So the session that wrote the review may correct its form.
 
 ## 3. Files
 
@@ -1106,6 +1107,7 @@ An agent may not open the file it is pointed to. If it skips `coding.md`, the bl
 - Start the session in this same checkout, not in a separate worktree or copy. The review file isn't committed, so it would be lost there.
 - Use the first of these that works: your own way of starting a helper with a fresh context, such as a subagent; your own command-line program, run without interaction; or `.agentize/guard waiting`, then asking the person to open a session and paste the message.
 - If you think a finding is wrong, prove it with a test or a reference to the code, add that to the spec's assumptions, and ask for a new review. Never edit the review file.
+- If `verify` says that a review is incomplete, the session that wrote it may add the missing line. If you can't reach that session, start a new one.
 
 **`reviewing.md`.** Ship this text:
 
@@ -1143,7 +1145,9 @@ review what changed since the commit it names. Don't reopen what it accepted.
 
 Copy .agentize/templates/review.md to the file you were told to write, and fill it in
 with one line per criterion. The verdict is `approved` if no problem is left, and
-`changes-needed` otherwise.
+`changes-needed` otherwise. A program reads these lines, so begin each exactly like
+`- ABC-1: met.` or `- ABC-1: not met.`, with the full stop, and put the evidence after it.
+Something like "met, because" doesn't count.
 ```
 
 **`onboarding.md`.** Ship this text:

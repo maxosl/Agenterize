@@ -31,4 +31,6 @@ review what changed since the commit it names. Don't reopen what it accepted.
 
 Copy .agentize/templates/review.md to the file you were told to write, and fill it in
 with one line per criterion. The verdict is `approved` if no problem is left, and
-`changes-needed` otherwise.
+`changes-needed` otherwise. A program reads these lines, so begin each exactly like
+`- ABC-1: met.` or `- ABC-1: not met.`, with the full stop, and put the evidence after it.
+Something like "met, because" doesn't count.

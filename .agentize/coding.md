@@ -66,3 +66,5 @@ Starting the review:
      paste the message.
 - If you think a finding is wrong, prove it with a test or a reference to the code, add that
   to the spec's assumptions, and ask for a new review. Never edit the review file.
+- If `verify` says that a review is incomplete, the session that wrote it may add the missing
+  line. If you can't reach that session, start a new one.

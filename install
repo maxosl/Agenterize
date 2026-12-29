@@ -4,7 +4,7 @@
 #   install <path to the target repo>
 
 SOURCE=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P) || exit 2
-PLATFORM=$SOURCE/.platform
+PLATFORM=$SOURCE/.agentize
 . "$PLATFORM/lib/common.sh" || exit 2
 TOOL=install
 [ $# -eq 1 ] && [ -n "$1" ] && [ "$1" != --help ] || { sed -n 's/^#   /usage: /p' "$0" >&2; exit 2; }
@@ -33,21 +33,21 @@ top=$(cd "$top" && pwd -P)
 [ "$top" = "$target" ] || broke "$target is a folder inside the repo $top" "Name the root of the repo"
 [ "$(git rev-parse --path-format=absolute --git-common-dir)" != "$source_git" ] && [ "$target" != "$SOURCE" ] ||
   broke "the target is this repository, which already has the platform"
-if { [ -e project ] || [ -L project ]; } && [ ! -d project/commands ]; then
-  broke "$target already has a project/ of its own, and the platform needs that name" "Rename it, or don't use the platform in this repo"
-fi
 first=0
-if [ ! -e .platform ] && [ ! -L .platform ]; then
+if [ ! -e .agentize ] && [ ! -L .agentize ]; then
   first=1
-elif [ -L .platform ] || [ ! -f .platform/lib/common.sh ]; then
-  broke "$target already has a .platform of its own, and the platform needs that name" "Rename it, or don't use the platform in this repo"
+elif [ ! -L .agentize ] && [ ! -f .agentize/lib/common.sh ] && [ -d .agentize/project/commands ]; then
+  # Only the notes are left of an earlier install.
+  first=1
+elif [ -L .agentize ] || [ ! -f .agentize/lib/common.sh ]; then
+  broke "$target already has a .agentize of its own, and the platform needs that name" "Rename it, or don't use the platform in this repo"
 fi
 REPO_ROOT=$target
 start_state
 only_one
 # Until the platform is committed, this is still the first install.
 committed=0
-if git cat-file -e HEAD:.platform 2>/dev/null; then committed=1; fi
+if git cat-file -e HEAD:.agentize/guard 2>/dev/null; then committed=1; fi
 
 if ! check_machine; then
   show_results
@@ -71,10 +71,10 @@ new=$SCRATCH/new
 merge=$SCRATCH/merge
 mkdir -p "$new" "$merge/new" "$merge/old" "$merge/target"
 if [ -n "$source_git" ]; then
-  (cd "$SOURCE" && git ls-files -z -- .platform | lines)
+  (cd "$SOURCE" && git ls-files -z -- .agentize ':(exclude).agentize/project' | lines)
 else
   # A downloaded copy instead of a clone.
-  (cd "$SOURCE" && find .platform -type f ! -name .DS_Store)
+  (cd "$SOURCE" && find .agentize -type f ! -name .DS_Store ! -path '.agentize/project/*')
 fi | sort >"$SCRATCH/platform"
 [ -s "$SCRATCH/platform" ] || broke "can't list the platform's files"
 paths_ok "$SCRATCH/platform"
@@ -82,8 +82,8 @@ while IFS= read -r file; do
   mkdir -p "$new/$(dirname "$file")" && cp -p "$SOURCE/$file" "$new/$file" ||
     broke "can't copy the platform's files" "Check that $SOURCE has no deleted files"
 done <"$SCRATCH/platform"
-cp -R "$new/.platform/adapters/." "$merge/new/" || broke "can't copy the platform's files"
-if [ -d .platform/adapters ]; then cp -R .platform/adapters/. "$merge/old/"; fi
+cp -R "$new/.agentize/adapters/." "$merge/new/" || broke "can't copy the platform's files"
+if [ -d .agentize/adapters ]; then cp -R .agentize/adapters/. "$merge/old/"; fi
 # What an earlier update left to the person can still hold the entries from before that.
 left=$STATE/by-hand
 if [ -d "$left" ]; then cp -R "$left" "$merge/older"; fi
@@ -125,7 +125,7 @@ for name in $names; do
   fi
   if [ -n "$reason" ]; then
     echo "$name" >>"$merge/by-hand"
-    check unchecked "by hand" "$name" "$reason" "Add the entries of .platform/adapters/$name yourself"
+    check unchecked "by hand" "$name" "$reason" "Add the entries of .agentize/adapters/$name yourself"
   fi
 done
 for name in $names opencode.jsonc .opencode/opencode.json .opencode/opencode.jsonc; do
@@ -136,10 +136,18 @@ done
 tools merge "$merge"
 generated_files "$SCRATCH/root"
 
-# same_platform: the target's .platform/ is already what this would write.
+# parts <folder>: the names of what is directly in its .agentize/, without the repo's own part.
+parts() { (cd "$1/.agentize" && find . ! -name . -prune ! -name project | sed 's|^\./||' | LC_ALL=C sort); }
+# modes <folder>: the scripts among those files.
+modes() { (cd "$1" && find .agentize -type f -perm -u+x ! -path '.agentize/project/*' | LC_ALL=C sort); }
+# same_platform: the target already has what this would write.
 same_platform() {
-  diff -r .platform "$new/.platform" >/dev/null 2>&1 &&
-    [ "$(find .platform -type f -perm -u+x | sort)" = "$(cd "$new" && find .platform -type f -perm -u+x | sort)" ]
+  local name
+  parts . >"$SCRATCH/parts"
+  [ "$(cat "$SCRATCH/parts")" = "$(parts "$new")" ] && [ "$(modes .)" = "$(modes "$new")" ] || return 1
+  while IFS= read -r name; do
+    diff -r ".agentize/$name" "$new/.agentize/$name" >/dev/null 2>&1 || return 1
+  done <"$SCRATCH/parts"
 }
 replace=1
 if [ "$first" = 0 ] && same_platform; then replace=0; fi
@@ -149,7 +157,7 @@ if [ "$first" = 0 ] && same_platform; then replace=0; fi
 if [ "$replace" = 1 ] && [ "$first" = 0 ]; then
   untracked=no
   if [ "$committed" = 1 ]; then untracked=all; fi
-  git status --porcelain --untracked-files=$untracked -- .platform >>"$SCRATCH/dirty" || broke "git status failed"
+  git status --porcelain --untracked-files=$untracked -- .agentize ':(exclude).agentize/project' >>"$SCRATCH/dirty" || broke "git status failed"
 fi
 while IFS= read -r name; do
   git status --porcelain --untracked-files=no -- "$(file_of "$name")" >>"$SCRATCH/dirty" || broke "git status failed"
@@ -161,7 +169,7 @@ fi
 
 # ---------------------------------------------------------------- write
 
-# .platform/ comes last. Until then a second run still finds the previous adapters, so an
+# .agentize/ comes last. Until then a second run still finds the previous adapters, so an
 # interrupted run can simply be repeated.
 # write <new content> <file>: replaces it in one step, so that an interrupt can't leave half a
 # file. The mode stays.
@@ -187,27 +195,44 @@ done <"$SCRATCH/generated"
 cawk -F '\t' '$1 == "unchecked" { print $3 }' "$RESULTS" >"$SCRATCH/left"
 for name in $names; do
   if grep -qxF -e "$name" "$SCRATCH/left"; then
-    if [ -f "$merge/old/$name" ] && [ ! -f "$left/$name" ] && ! cmp -s "$merge/old/$name" "$new/.platform/adapters/$name"; then
+    if [ -f "$merge/old/$name" ] && [ ! -f "$left/$name" ] && ! cmp -s "$merge/old/$name" "$new/.agentize/adapters/$name"; then
       mkdir -p "$left/$(dirname "$name")" && cp "$merge/old/$name" "$left/$name"
     fi
   else
     rm -f "$left/$name"
   fi
 done
-if [ ! -e project ]; then
-  cp -Rp "$new/.platform/templates/project" "$SCRATCH/project" && mv "$SCRATCH/project" project ||
-    broke "can't write project/" "Correct that, and run this again"
-  check pass added project/ "" ""
-fi
 if [ "$replace" = 1 ]; then
+  # The parts are swapped one by one, because project/ has to stay where it is.
+  mkdir -p "$SCRATCH/previous" .agentize || broke "can't write .agentize/" "Correct that, and run this again"
+  parts . >"$SCRATCH/parts.old"
+  parts "$new" >"$SCRATCH/parts.new"
+  # common.sh calls this on every exit. Until all parts are in place it brings the old ones back.
+  swap=started
   undo() {
-    if [ ! -e .platform ] && [ -d "$SCRATCH/previous" ]; then mv "$SCRATCH/previous" .platform; fi
+    local name
+    [ "$swap" != finished ] || return 0
+    if [ "$swap" = writing ]; then while IFS= read -r name; do rm -rf ".agentize/$name"; done <"$SCRATCH/parts.new"; fi
+    while IFS= read -r name; do
+      if [ -e "$SCRATCH/previous/$name" ]; then mv "$SCRATCH/previous/$name" ".agentize/$name"; fi
+    done <"$SCRATCH/parts.old"
+    rmdir .agentize 2>/dev/null
+    swap=finished
   }
-  if [ "$first" = 0 ]; then
-    mv .platform "$SCRATCH/previous" || broke "can't replace .platform/" "Correct that, and run this again"
-  fi
-  [ ! -e .platform ] && mv "$new/.platform" .platform || broke "can't write .platform/" "Correct that, and run this again"
-  if [ "$first" = 1 ]; then check pass added .platform/ "" ""; else check pass updated .platform/ "" ""; fi
+  while IFS= read -r name; do
+    mv ".agentize/$name" "$SCRATCH/previous/$name" || broke "can't replace .agentize/$name" "Correct that, and run this again"
+  done <"$SCRATCH/parts.old"
+  swap=writing
+  while IFS= read -r name; do
+    mv "$new/.agentize/$name" ".agentize/$name" || broke "can't write .agentize/$name" "Correct that, and run this again"
+  done <"$SCRATCH/parts.new"
+  swap=finished
+  if [ "$first" = 1 ]; then check pass added .agentize/ "" ""; else check pass updated .agentize/ "" ""; fi
+fi
+if [ ! -e .agentize/project ]; then
+  cp -Rp .agentize/templates/project "$SCRATCH/project" && mv "$SCRATCH/project" .agentize/project ||
+    broke "can't write .agentize/project/" "Correct that, and run this again"
+  check pass added .agentize/project/ "" ""
 fi
 
 trap 'exit 129' HUP
@@ -216,9 +241,9 @@ trap 'exit 143' TERM
 
 # ---------------------------------------------------------------- setup
 
-echo "Running .platform/bin/setup in $target"
+echo "Running .agentize/bin/setup in $target"
 echo
-.platform/bin/setup
+.agentize/bin/setup
 setup=$?
 echo
 
@@ -226,7 +251,7 @@ echo
 
 # Files that git ignores would be missing from every other clone.
 {
-  find .platform project -type f ! -path 'project/reviews/*'
+  find .agentize -type f ! -path '.agentize/project/reviews/*'
   for name in $ROOT_FILES; do if [ -f "$name" ]; then echo "$name"; fi; done
 } | tr '\n' '\0' | git check-ignore -v -z --stdin 2>/dev/null | tr '\n\0' ' \n' | cawk '
   NR % 4 == 1 { from = $0 } NR % 4 == 2 { from = from ":" $0 } NR % 4 == 3 { rule = $0; from = from ": " $0 }
@@ -236,19 +261,19 @@ echo
 while IFS=$TAB read -r files rule; do
   check unchecked "by hand" "$files" "git ignores it because of $rule" "Change that rule, so that the file can be committed"
 done <"$SCRATCH/ignored"
-if [ "$(git config --type=bool core.fileMode)" = false ] && [ "$(git ls-files -s -- .platform/guard | cut -c 1-6)" != 100755 ]; then
+if [ "$(git config --type=bool core.fileMode)" = false ] && [ "$(git ls-files -s -- .agentize/guard | cut -c 1-6)" != 100755 ]; then
   check unchecked "by hand" "the platform's scripts" "this repo is set to ignore file modes, so git wouldn't store that they can be run" \
-    "After git add, run: git update-index --chmod=+x .platform/guard .platform/bin/* .platform/git-hooks/* project/commands/*"
+    "After git add, run: git update-index --chmod=+x .agentize/guard .agentize/bin/* .agentize/git-hooks/* .agentize/project/commands/*"
 fi
 
 cawk -F '\t' '
   $1 == "pass" && $2 != "unchanged" { print toupper(substr($2, 1, 1)) substr($2, 2) ": " $3; n++ }
   END { if (!n) print "Nothing had to change." ; else print "Nothing was committed." }' "$RESULTS"
 if [ "$committed" = 1 ] && [ "$replace" = 1 ]; then
-  echo "Commit an update with: git commit --no-verify. The platform's own hook blocks changes to .platform/."
+  echo "Commit an update with: git commit --no-verify. The platform's own hook blocks changes to .agentize/."
 fi
 # The hooks work from now on, and they refuse commits to the main branch.
-settings_load project/settings
+settings_load .agentize/project/settings
 if [ "$committed" = 0 ] && git rev-parse -q --verify HEAD >/dev/null && ref=$(main_ref) &&
   [ "$(git symbolic-ref -q --short HEAD)" = "$(main_name "$ref")" ]; then
   echo "Commit it on a branch, because the platform's hooks refuse commits to $(main_name "$ref"): git switch -c add-platform"
@@ -259,7 +284,7 @@ if grep -q "^unchecked$TAB" "$RESULTS"; then
   cawk -F '\t' '$1 == "unchecked" { print "  " $3 ": " $4 ".\n    " $5 }' "$RESULTS"
   cawk -F '\t' '$1 == "unchecked" && $5 ~ /adapters/ { print $3 }' "$RESULTS" | while IFS= read -r name; do
     printf '\nThe entries for %s:\n\n' "$name"
-    if [ -f ".platform/adapters/$name" ]; then sed 's/^/  /' ".platform/adapters/$name"; fi
+    if [ -f ".agentize/adapters/$name" ]; then sed 's/^/  /' ".agentize/adapters/$name"; fi
     if [ -f "$left/$name" ]; then
       printf '\nThey replace the previous ones. Remove those of these that are still in it:\n\n'
       sed 's/^/  /' "$left/$name"
@@ -268,7 +293,7 @@ if grep -q "^unchecked$TAB" "$RESULTS"; then
 fi
 if [ "$setup" -ne 0 ]; then
   echo
-  echo "The files are in place, but setup failed. Fix what it printed above, and run .platform/bin/setup again."
+  echo "The files are in place, but setup failed. Fix what it printed above, and run .agentize/bin/setup again."
   exit 1
 fi
 if [ "$committed" = 0 ]; then

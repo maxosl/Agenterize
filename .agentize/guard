@@ -1,0 +1,470 @@
+#!/bin/sh
+# Decides what an agent may do. Every rule is in lib/rules.awk or in this file.
+#
+#   guard hook <agent> action     before a command or edit, with the agent's JSON on standard input
+#   guard hook <agent> finish     when the agent tries to finish
+#   guard staged                  for pre-commit: judges the staged changes
+#   guard waiting "<question>"    the agent stops to ask a person something
+#
+# It needs only sh, awk and git, so it works in a fresh clone.
+
+PLATFORM=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P) || exit 2
+. "$PLATFORM/lib/common.sh" || exit 2
+
+# ---------------------------------------------------------------- which repo
+
+# open_repo [<folder>]: goes to the worktree that contains the folder if it belongs to this
+# repo, and otherwise to the repo guard belongs to.
+open_repo() {
+  local own other here root
+  TOOL=guard
+  KEEP_LOG=1
+  forget_git_env
+  own=$(cd "$PLATFORM/.." && pwd -P) || return 2
+  root=$own
+  CWD=$own
+  if [ -n "${1:-}" ] && here=$(cd "$1" 2>/dev/null && pwd -P); then
+    CWD=$here
+    other=$(cd "$here" && git rev-parse --path-format=absolute --git-common-dir --show-toplevel 2>/dev/null)
+    if [ "${other%%"$NL"*}" = "$(cd "$own" && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" ]; then
+      root=${other#*"$NL"}
+    fi
+  fi
+  cd "$root" || return 2
+  REPO_ROOT=$(pwd -P)
+  start_state
+}
+
+note() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >>"$TOOL_LOG"; }
+
+# refuse <reason> <instead>: prints the answer and stops with 1, which means blocked.
+refuse() {
+  printf 'Blocked: %s\nInstead: %s\n' "$1" "$2"
+  exit 1
+}
+
+# ---------------------------------------------------------------- the agent's JSON
+
+# Turns the escapes that json.awk leaves in a value back into characters.
+UNESCAPE='function plain(v,  o, i, c) {
+  if (index(v, "\\") == 0) return v
+  o = ""
+  while (i = index(v, "\\")) { c = substr(v, i + 1, 1); o = o substr(v, 1, i - 1) (c == "n" ? "\n" : (c == "t" ? "\t" : c)); v = substr(v, i + 2) }
+  return o v
+}'
+
+# read_json: flattens the JSON on standard input.
+read_json() {
+  cawk -f "$PLATFORM/lib/json.awk" && return 0
+  open_repo "" && note "the agent's JSON can't be read"
+  return 2
+}
+
+# first_field <flattened> <path>...: the value of the first path that exists.
+first_field() {
+  local flat=$1
+  shift
+  printf '%s\n' "$flat" | WANT="$*" cawk "$UNESCAPE"'
+    BEGIN { n = split(ENVIRON["WANT"], want, " ") }
+    { at = index($0, "\t"); key = substr($0, 1, at - 1); if (!(key in value)) value[key] = substr($0, at + 1) }
+    END { for (i = 1; i <= n; i++) if (want[i] in value) { printf "%s", plain(value[want[i]]); exit } }'
+}
+
+# read_input: splits the flattened JSON in $SCRATCH/flat into $SCRATCH/command if it is a
+# shell call, or else $SCRATCH/paths and $SCRATCH/texts.
+read_input() {
+  local inner
+  cawk '
+    { at = index($0, "\t"); key = substr($0, 1, at - 1) }
+    match(key, /^\.(tool_input|toolInput|toolArgs|toolCall\.args)/) { rest = substr(key, RLENGTH + 1); if (rest == "" || rest ~ /^\./) print rest substr($0, at) }' \
+    "$SCRATCH/flat" >"$SCRATCH/input"
+  # The whole input can be JSON inside a string.
+  if inner=$(cawk -F '\t' "$UNESCAPE"' NR == 1 && $1 == "" { v = plain(substr($0, 2)); if (v ~ /^[ \n\t]*[{]/) { print v; ok = 1 } } END { exit !ok }' "$SCRATCH/input"); then
+    printf '%s\n' "$inner" | cawk -f "$PLATFORM/lib/json.awk" >"$SCRATCH/input" || return 2
+  fi
+  : >"$SCRATCH/paths"
+  : >"$SCRATCH/texts"
+  rm -f "$SCRATCH/command"
+  OUT=$SCRATCH NAMES=$ROOT_FILES cawk -v tool="$1" "$UNESCAPE"'
+    function shared(p,  i) { for (i = 1; i <= names; i++) if (p == name[i] || substr(p, length(p) - length(name[i])) == "/" name[i]) return 1; return 0 }
+    # In a patch, only added and removed lines of a root file count.
+    function patch(text,  line, count, i, p, on) {
+      count = split(text, line, "\n"); on = 0
+      for (i = 1; i <= count; i++) {
+        if (match(line[i], /^\*\*\* (Add File|Update File|Delete File|Move to): /)) {
+          p = substr(line[i], RLENGTH + 1); sub(/[ \t\r]+$/, "", p); print p >paths; on = on && line[i] ~ /Move to/ || shared(p) }
+        else if (on && line[i] ~ /^[-+]/) print line[i] >texts } }
+    BEGIN { paths = ENVIRON["OUT"] "/paths"; texts = ENVIRON["OUT"] "/texts"; command = ENVIRON["OUT"] "/command"
+      names = split(ENVIRON["NAMES"], name, /[ \n]+/) }
+    { at = index($0, "\t"); key = substr($0, 1, at - 1); value = plain(substr($0, at + 1)); last = key; sub(/^.*\./, "", last) }
+    tool !~ /apply_patch$/ && (key == ".command" || key == ".CommandLine") { print value >command; shell = 1; next }
+    # A command given as a list of words.
+    tool !~ /apply_patch$/ && key ~ /^\.(command|CommandLine)\.[0-9]+$/ { gsub(/\047/, "\047\\\\\047\047", value); printf "\047%s\047 ", value >command; shell = 1; next }
+    shell { next }
+    last ~ /^(file_path|filePath|path|Path|notebook_path|target_file)$/ { print value >paths; next }
+    value ~ /(^|\n)\*\*\* (Add File|Update File|Delete File|Move to): / { patch(value); next }
+    { print value >texts }' "$SCRATCH/input"
+}
+
+# ---------------------------------------------------------------- an action
+
+decide_action() {
+  local flat cwd session tool
+  flat=$(read_json) || return 2
+  cwd=$(first_field "$flat" .cwd .tool_input.cwd)
+  open_repo "$cwd" || return 2
+  ALIAS=$cwd
+  printf '%s\n' "$flat" >"$SCRATCH/flat"
+  tool=$(first_field "$flat" .tool_name .toolName .toolCall.name)
+  session=$(first_field "$flat" .session_id .sessionId .conversation_id .conversationId)
+  rm -f "$STATE/waiting"
+  read_input "$tool" || { note "the input of $tool can't be read"; return 2; }
+
+  if ! settings_load .agentize/project/settings; then
+    # Correcting the settings is the only way out, so that stays possible.
+    if [ ! -f "$SCRATCH/command" ] && only_settings; then return 0; fi
+    refuse "$SETTINGS_ERROR" "Correct that line in .agentize/project/settings by editing the file. Nothing else is possible until then"
+  fi
+  record_session "$session"
+
+  if [ -f "$SCRATCH/command" ]; then
+    cawk -f "$PLATFORM/lib/split.awk" "$SCRATCH/command" >"$SCRATCH/words" ||
+      refuse "guard can't read this command" "Write it more simply, or put it in a script file"
+  elif [ -s "$SCRATCH/paths" ]; then
+    cawk '{ print "E\037" $0 }' "$SCRATCH/paths" >"$SCRATCH/words"
+  else
+    note "allowed ${tool:-an action} without a file path"
+    return 0
+  fi
+  judge_words
+}
+
+# only_settings: succeeds if the edit's only file is .agentize/project/settings.
+only_settings() {
+  local file
+  [ -s "$SCRATCH/paths" ] || return 1
+  while IFS= read -r file; do
+    case $file in /*) ;; *) file=$CWD/$file ;; esac
+    file=$(cd "$(dirname "$file")" 2>/dev/null && pwd -P)/$(basename "$file")
+    [ "$file" = "$REPO_ROOT/.agentize/project/settings" ] || return 1
+  done <"$SCRATCH/paths"
+}
+
+# judge_words: applies the rules to $SCRATCH/words.
+judge_words() {
+  local ref dirs trees mains commit=0 remote_main=0 push= branches= refs= rule1=0 developing=0 branch remote alias=$REPO_ROOT kind value more file
+  dirs=$(git rev-parse --path-format=absolute --git-common-dir --git-path hooks) || return 2
+  trees=$(git worktree list --porcelain | cawk '
+    /^worktree / { tree = substr($0, 10); print_ = 1; branch[tree] = ""; order[++n] = tree }
+    /^branch refs\/heads\// { branch[tree] = substr($0, 19) }
+    END { for (i = 1; i <= n; i++) print order[i] "\t" branch[order[i]] }')
+  if git rev-parse -q --verify HEAD >/dev/null; then commit=1; fi
+  if develop; then developing=1; fi
+  if [ "$commit$developing" = 10 ] && git cat-file -e HEAD:.agentize/guard 2>/dev/null; then rule1=1; fi
+  if ref=$(main_ref); then mains=$(main_name "$ref"); else mains=${S_MAIN_BRANCH:-main master}; fi
+  remote=$(remote_name)
+  if [ -n "$remote" ]; then
+    for branch in $mains; do if ref_exists "refs/remotes/$remote/$branch"; then remote_main=1; fi; done
+  fi
+  if grep -q push "$SCRATCH/words"; then
+    branch=$(git symbolic-ref -q --short HEAD) &&
+      push=$(git for-each-ref --format='%(push:remoteref)' "refs/heads/$branch")
+    push=${push#refs/heads/}
+  fi
+  if grep -q checkout "$SCRATCH/words"; then
+    # `git checkout name` also creates a branch from a remote one with that name.
+    branches=$(git for-each-ref --format='%(refname:lstrip=2)' refs/heads; git for-each-ref --format='%(refname:lstrip=3)' refs/remotes)
+    refs=$(git for-each-ref --format='%(refname:lstrip=2)' refs/remotes refs/tags)
+  fi
+  # The agent may name the repo by a path with links in it.
+  case $CWD in
+    "$REPO_ROOT") alias=$ALIAS ;;
+    "$REPO_ROOT"/*) case $ALIAS in *"${CWD#"$REPO_ROOT"}") alias=${ALIAS%"${CWD#"$REPO_ROOT"}"} ;; esac ;;
+  esac
+  G_ROOT=$REPO_ROOT G_ALIAS=$alias G_CWD=$CWD G_HOME=${HOME:-/nonexistent} G_TMPDIR=${TMPDIR:-} G_TREES=$trees \
+    G_GITDIR=${dirs%%"$NL"*} G_HOOKS="${dirs#*"$NL"}$NL${dirs%%"$NL"*}/hooks" G_MAINS=$mains G_COMMIT=$commit \
+    G_REMOTE_MAIN=$remote_main G_PUSH=$push G_BRANCHES=$branches G_REFS=$refs G_RULE1=$rule1 G_DEVELOP=$developing \
+    ROOT_FILES=$ROOT_FILES cawk -f "$PLATFORM/lib/rules.awk" "$SCRATCH/words" >"$SCRATCH/judged" || return 2
+
+  : >"$SCRATCH/writes"
+  : >"$SCRATCH/named"
+  while IFS=$TAB read -r kind value more; do
+    case $kind in
+      BLOCK) refuse "$value" "$more" ;;
+      WRITE) printf '%s\n' "$value" >>"$SCRATCH/writes" ;;
+      NAMED) printf '%s\t%s\n' "$value" "$more" >>"$SCRATCH/named" ;;
+      INSTALL)
+        if [ "$rule1" = 1 ] && [ -d "$value/.agentize/bin" ]; then
+          refuse "this updates the platform" "Ask a person to run install and commit the result"
+        fi ;;
+      ROOT)
+        if [ "$rule1" = 1 ] && sed 's|\.agentize/project/||g' "$SCRATCH/texts" | grep -q -e '\.agentize/' -e 'platform:begin' -e 'platform:end'; then
+          refuse "this touches the platform's entries in $value" \
+            "Edit only the repo's own lines, without the platform's text around them. If the platform's entries need a change, ask a person"
+        fi ;;
+    esac
+  done <"$SCRATCH/judged"
+
+  if [ -s "$SCRATCH/named" ]; then
+    if [ "$rule1" = 1 ]; then
+      git ls-tree -r --name-only -z --full-tree HEAD -- .agentize >"$SCRATCH/own.z" || return 2
+      file=$(lines <"$SCRATCH/own.z" | own_files | named_files 1) || return 2
+      [ -z "$file" ] || refuse "this changes the platform in .agentize/ too (${file%%"$NL"*})" "Leave .agentize/ out, for example with -not -path './.agentize/*', and change .agentize/project/ separately"
+    fi
+    if [ -n "$ref" ]; then
+      echo / >"$SCRATCH/everything"
+      old_migrations "$ref" "$SCRATCH/everything" >"$SCRATCH/migrations" || return 2
+      named_files 0 <"$SCRATCH/migrations" >>"$SCRATCH/writes" || return 2
+    fi
+  fi
+  if [ -n "$ref" ] && [ -s "$SCRATCH/writes" ]; then
+    file=$(old_migrations "$ref" "$SCRATCH/writes") || return 2
+    [ -z "$file" ] || refuse "this changes a migration that is already on the main branch (${file%%"$NL"*})" \
+      "Add a new migration that makes the change"
+  fi
+  return 0
+}
+
+# own_files: keeps the paths outside .agentize/project/, which belongs to the repo.
+own_files() { cawk 'index($0, ".agentize/project/") != 1'; }
+
+# named_files <0|1>: keeps the paths that a `find` in $SCRATCH/named would change, because a
+# file or folder in them has the name it looks for. With 1 only those that include .agentize.
+named_files() {
+  NAMED=$SCRATCH/named cawk -v own="$1" '
+    function regex(g,  o, i, c) { o = ""
+      for (i = 1; i <= length(g); i++) { c = substr(g, i, 1)
+        if (c == "*") o = o ".*"; else if (c == "?" || c == "[" || c == "]") o = o "."
+        else if (c == "^" || c == "\\") o = o "\\" c; else if (index(".$+(){}|", c)) o = o "[" c "]"; else o = o c }
+      return "^" o "$" }
+    BEGIN { while ((getline line <ENVIRON["NAMED"]) > 0) { split(line, f, "\t"); if (own && f[3] != 1) continue
+        n++; start[n] = substr(f[1], 2); name[n] = regex(tolower(f[2])) } }
+    { for (i = 1; i <= n; i++) { if (start[i] != "" && index($0, start[i] "/") != 1) continue
+        m = split(tolower(substr($0, start[i] == "" ? 1 : length(start[i]) + 2)), part, "/")
+        for (j = 1; j <= m; j++) if (part[j] ~ name[i]) { print; next } } }'
+}
+
+# old_migrations <ref> <file with paths>: prints the migrations in ref that the paths name.
+# A path may contain * and ?. With a slash at the end it covers everything below it, and a
+# slash alone is the whole repo.
+old_migrations() {
+  local ref=$1 wanted=$2 path re
+  re=$(pattern "$S_MIGRATIONS")
+  # Git has to list only what comes before the first * or ?, unless that is everything.
+  cawk '{ sub(/\/$/, ""); if (match($0, /[*?]/)) { $0 = substr($0, 1, RSTART - 1); if (!sub(/\/[^\/]*$/, "")) $0 = "" }
+      if ($0 == "") all = 1; else if (!($0 in seen)) { seen[$0] = 1; path[++n] = $0 } }
+    END { if (!all && n <= 500) for (i = 1; i <= n; i++) print path[i] }' "$wanted" >"$SCRATCH/narrow" || return 2
+  set --
+  while IFS= read -r path; do set -- "$@" "$path"; done <"$SCRATCH/narrow"
+  git ls-tree -r --name-only -z --full-tree "$ref" -- "$@" >"$SCRATCH/listed.z" || return 2
+  lines <"$SCRATCH/listed.z" | RE=$re cawk '
+    function regex(g, end,  o, i, c) { o = ""
+      for (i = 1; i <= length(g); i++) { c = substr(g, i, 1)
+        if (c == "*") o = o "[^/]*"; else if (c == "?") o = o "[^/]"
+        else if (c == "^" || c == "\\") o = o "\\" c; else if (index(".$+()[]{}|", c)) o = o "[" c "]"; else o = o c }
+      return "^" o end }
+    NR == FNR { tree = sub(/\/$/, ""); if (tree && $0 == "") all = 1; want[++n] = $0; below[n] = tree
+      if ($0 ~ /[*?]/) glob[n] = regex($0, tree ? "(/|$)" : "$"); next }
+    tolower($0) !~ ENVIRON["RE"] { next }
+    { hit = all; for (i = 1; i <= n && !hit; i++) hit = $0 == want[i] || below[i] && index($0, want[i] "/") == 1 || (i in glob && $0 ~ glob[i]); if (hit) print }' "$wanted" -
+}
+
+# ---------------------------------------------------------------- the finish check
+
+# session_file <id>: prints the path of a session's file.
+session_file() { printf '%s/sessions/%s' "$STATE" "$(printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._-' '_' | cut -c 1-100)"; }
+
+# working_base: prints the commit the working files are compared with, or returns 1.
+working_base() {
+  local ref
+  git rev-parse -q --verify HEAD >/dev/null && ref=$(main_ref) && git merge-base HEAD "$ref"
+}
+
+# working_tree: puts the working files in a tree, and prints its name.
+working_tree() {
+  worktree_tree "$SCRATCH/tree" || return 1
+}
+
+# record_session <id>: saves the code version at the first action of a session.
+# The file holds that version, then the refusals so far, their version and the last one's time.
+record_session() {
+  local file base tree version
+  [ -n "$1" ] || return 0
+  file=$(session_file "$1")
+  [ ! -e "$file" ] || return 0
+  mkdir -p "$STATE/sessions"
+  find "$STATE/sessions" -type f -mtime +14 -exec rm -f {} + 2>/dev/null
+  if base=$(working_base); then
+    version=$(tree=$(working_tree) || exit 1
+      GIT_ALTERNATE_OBJECT_DIRECTORIES=$(as_alternate "$SCRATCH/tree/objects"); export GIT_ALTERNATE_OBJECT_DIRECTORIES
+      code_version "$tree" "$base") 2>>"$TOOL_LOG" || version=unknown
+  else
+    version=none
+  fi
+  [ "$version" != unknown ] || note "the code version at the start of session $1 can't be found"
+  printf '%s\n0\n-\n0\n' "$version" >"$SCRATCH/session" && mv "$SCRATCH/session" "$file"
+}
+
+decide_finish() {
+  local flat session reason base tree version file start count at last now missing limit
+  flat=$(read_json) || return 2
+  open_repo "$(first_field "$flat" .cwd)" || return 2
+  if develop; then return 0; fi
+  case $(first_field "$flat" .status) in aborted | error) return 0 ;; esac
+  reason=$(first_field "$flat" .terminationReason)
+  if [ -n "$reason" ] && [ "$reason" != NO_TOOL_CALL ]; then return 0; fi
+  settings_load .agentize/project/settings || { note "$SETTINGS_ERROR"; return 2; }
+  # touches_code loads the settings of the base.
+  limit=$S_FINISH_REFUSALS
+  if ! base=$(working_base); then
+    note "finishing is allowed, because there is no main branch to compare with"
+    return 0
+  fi
+  tree=$(working_tree) || return 2
+  GIT_ALTERNATE_OBJECT_DIRECTORIES=$(as_alternate "$SCRATCH/tree/objects")
+  export GIT_ALTERNATE_OBJECT_DIRECTORIES
+  touches_code "$base" "$tree" || return 0
+
+  session=$(first_field "$flat" .session_id .sessionId .conversation_id .conversationId)
+  [ -n "$session" ] || return 0
+  file=$(session_file "$session")
+  [ -f "$file" ] || return 0
+  { read -r start; read -r count; read -r at; read -r last; } <"$file"
+  [ "$start" != unknown ] || return 0
+  version=$(code_version "$tree" "$base") || return 2
+  [ "$version" != "$start" ] || return 0
+  [ ! -e "$STATE/waiting" ] || return 0
+  missing="verify hasn't run on the current code"
+  if [ -f "$STATE/verdicts/$version" ]; then
+    [ "$(head -n 1 "$STATE/verdicts/$version")" != done ] || return 0
+    missing=$(tail -n +2 "$STATE/verdicts/$version")
+  fi
+
+  now=$(date +%s)
+  [ "$at" = "$version" ] || { count=0; last=0; }
+  # Two adapters can report the same event. That is one refusal.
+  if [ $((now - last)) -gt 5 ]; then
+    if [ "$count" -ge "$limit" ]; then
+      note "finishing is allowed after $count refusals, although the work is unfinished"
+      echo "This change is unfinished: $missing. It can't be pushed until .agentize/bin/verify says \"done\"." >&2
+      return 0
+    fi
+    printf '%s\n%s\n%s\n%s\n' "$start" "$((count + 1))" "$version" "$now" >"$SCRATCH/session" && mv "$SCRATCH/session" "$file"
+  fi
+  printf 'This change isn'\''t finished.\n%s\nFollow "Finishing" in .agentize/coding.md.\n' "$missing"
+  printf 'If you need a person'\''s answer first, run: .agentize/guard waiting "<your question>"\n'
+  return 1
+}
+
+# ---------------------------------------------------------------- answers
+
+# json_text <text>: the text as a JSON string.
+json_text() {
+  printf '%s' "$1" | LC_ALL=C tr '\001-\010\013-\037' ' ' | cawk '
+    { o = ""; for (i = 1; i <= length($0); i++) { c = substr($0, i, 1); o = o (c == "\\" || c == "\"" ? "\\" c : (c == "\t" ? "\\t" : c)) }
+      all = all (NR > 1 ? "\\n" : "") o }
+    END { printf "\"%s\"", all }'
+}
+
+hook() {
+  local agent=$1 event=$2 answer status text
+  case $agent in claude | codex | copilot | gemini | cursor | antigravity) ;; *) usage ;; esac
+  case $event in
+    action) answer=$(decide_action) ;;
+    finish) answer=$(decide_finish) ;;
+    *) usage ;;
+  esac
+  status=$?
+
+  if [ "$event" = finish ]; then
+    if [ "$status" -ne 1 ]; then
+      # Also when guard itself failed, because a refusal could never be satisfied.
+      case $agent in cursor | antigravity) echo '{}' ;; esac
+      exit 0
+    fi
+    text=$(json_text "$answer")
+    case $agent in
+      claude | codex | copilot) printf '{"decision":"block","reason":%s}\n' "$text" ;;
+      gemini) printf '{"decision":"deny","reason":%s}\n' "$text" ;;
+      cursor) printf '{"followup_message":%s}\n' "$text" ;;
+      antigravity) printf '{"decision":"continue","reason":%s}\n' "$text" ;;
+    esac
+    exit 0
+  fi
+
+  if [ "$status" -eq 0 ]; then
+    case $agent in
+      cursor) echo '{"permission":"allow"}' ;;
+      antigravity) echo '{"decision":"allow"}' ;;
+    esac
+    exit 0
+  fi
+  [ "$status" -eq 1 ] || answer="Blocked: guard failed
+Instead: Tell a person. The log is $(cd "$PLATFORM/.." && git rev-parse --absolute-git-dir)/agentize/logs/guard.log"
+  text=$(json_text "$answer")
+  case $agent in
+    antigravity)
+      printf '{"decision":"deny","reason":%s}\n' "$text"
+      exit 0 ;;
+    cursor) printf '{"permission":"deny","user_message":%s,"agent_message":%s}\n' "$text" "$text" ;;
+  esac
+  printf '%s\n' "$answer" >&2
+  exit 2
+}
+
+# ---------------------------------------------------------------- staged changes
+
+# staged: rules 1, 2 and 3 for a commit. If PLATFORM_CHECKS names a file, the checks are
+# added to it for pre-commit's report instead of being printed.
+staged() {
+  local ref= branch file count
+  KEEP_LOG=1
+  start guard
+  need_settings ""
+  staged_files
+  if ref=$(main_ref); then :; else ref=; fi
+  if ! develop && git rev-parse -q --verify HEAD >/dev/null; then
+    if git cat-file -e HEAD:.agentize/guard 2>/dev/null; then
+      file=$(grep '^\.agentize/' "$SCRATCH/staged" | own_files)
+      [ -z "$file" ] || check fail "platform files" "${file%%"$NL"*}" "Blocked: this commit changes the platform in .agentize/" \
+        "Undo it with git restore --staged --worktree .agentize, or ask a person to update the platform. Only .agentize/project/ is yours to change"
+    fi
+    branch=$(git symbolic-ref -q --short HEAD)
+    if [ -n "$ref" ]; then file=$(main_name "$ref"); else file=${S_MAIN_BRANCH:-main master}; fi
+    case " $file " in
+      *" $branch "*) [ -z "$branch" ] || check fail "branch" "$branch" "Blocked: this commits to the main branch" "Open a branch: git switch -c <name>" ;;
+    esac
+  fi
+  if [ -n "$ref" ] && [ -s "$SCRATCH/staged" ]; then
+    while IFS= read -r file; do
+      [ -z "$file" ] || check fail "migrations" "$file" "Blocked: this changes a migration that is already on the main branch" \
+        "Restore it, and add a new migration that makes the change"
+    done <<END
+$(old_migrations "$ref" "$SCRATCH/staged")
+END
+  fi
+  [ -s "$RESULTS" ] || check pass "guard"
+  finish_checks guard
+  exit $?
+}
+
+# ----------------------------------------------------------------
+
+waiting() {
+  [ -n "$1" ] || usage
+  open_repo "$(pwd)" || exit 2
+  printf '%s\n' "$1" >"$STATE/waiting" || broke "can't write $STATE/waiting"
+  echo "Noted. Now ask the person, and stop."
+}
+
+usage() {
+  sed -n 's/^#   //p' "$0" >&2
+  exit 2
+}
+
+case ${1:-} in
+  hook) [ $# -eq 3 ] || usage; hook "$2" "$3" ;;
+  staged) staged ;;
+  waiting) waiting "${2:-}" ;;
+  *) usage ;;
+esac

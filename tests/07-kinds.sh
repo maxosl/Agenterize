@@ -9,7 +9,7 @@ kind() {
   before=$(docker inspect --format '{{range $n, $x := .NetworkSettings.Networks}}{{$n}} {{$x.Aliases}} {{end}}' "$(container "$name")")
   same "$name works" ok "$(from_host "$name")"
   background "$kind" "$name" --for 4; wait_for "in effect" || return
-  same "how to undo it is written down" "kind $kind" "$(grep kind ".git/platform/faults/$name")"
+  same "how to undo it is written down" "kind $kind" "$(grep kind ".git/agentize/faults/$name")"
   has "a second failure is refused" "$(fault frozen "$name" --for 1)" "$name already has a failure in effect"
   host=$(from_host "$name") other=$(inside queue "$name")
   case $kind in
@@ -23,7 +23,7 @@ kind() {
   same "works again" ok "$(from_host "$name")"
   same "also from a container" ok "$(inside queue "$name")"
   same "the networks and aliases are the same" "$before" "$(docker inspect --format '{{range $n, $x := .NetworkSettings.Networks}}{{$n}} {{$x.Aliases}} {{end}}' "$(container "$name")")"
-  same "nothing is left to undo" "" "$(ls .git/platform/faults)"
+  same "nothing is left to undo" "" "$(ls .git/agentize/faults)"
 }
 healthy() { docker inspect --format '{{.State.Health.Status}}' "$(container "$1")"; }
 for kind in unreachable frozen killed; do kind $kind web; kind $kind rpc; done
@@ -40,7 +40,7 @@ same "the addresses are the same" "10.213.$n.50 fd00:213:$n::50" "$(docker inspe
 same "so is the alias" ok "$(inside queue fixed)"
 docker network disconnect -f "$net" "$(container web)"; docker network disconnect -f "$net" "$(container queue)"; docker network rm "$net" >/dev/null
 # Docker can choose a new port for that, which fault can't know about.
-project/commands/run
+.agentize/project/commands/run
 
 section "The list of services"
 old=$(address web)
@@ -52,9 +52,9 @@ port_is_right web
 new=$(address web)
 same "every line of the container gets the new port" "postgres://me:secret@localhost:${new##*:}/db" "$(address again)"
 same "and no other line" "$old" "$(address other)"
-mkdir .git/platform/run/lock; background killed web --for 1; wait_for "in effect"; sleep 3
+mkdir .git/agentize/run/lock; background killed web --for 1; wait_for "in effect"; sleep 3
 lacks "while another fault writes it, this one waits" "$(cat "$WORK/out")" restored
-rmdir .git/platform/run/lock; ended "then it goes on" 0
+rmdir .git/agentize/run/lock; ended "then it goes on" 0
 port_is_right web
 grep -v -e '^again' -e '^other' $SERVICES >"$WORK/s"; cp "$WORK/s" $SERVICES
 

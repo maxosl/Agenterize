@@ -14,7 +14,8 @@ Contents: 1 Before you start · 2 Decisions · 3 Files · 4 Formats · 5 Shared 
 - **Docker must be usable** by the current user: `docker info` has to succeed. Section 17 says what was tested, on Docker's own engine and on Docker Desktop.
 - **The repository root is the folder that contains `Spec/` and `Plan/`.** It is already a git repository, with `main` as its main branch.
 - **`Spec/` and `Plan/` stay in this repository** and are never installed elsewhere. This document and `reference/` are in `Plan/`.
-- **Run `git config platform.develop true` yourself, before anything else.** It lets you edit `.platform/` once `guard` is active, see 5.4. The `guard` you build stops agents from turning it on, so in a later clone a person has to do it.
+- **Run `git config platform.develop true` yourself, before anything else.** It lets you edit `.agentize/` once `guard` is active, see 5.4. The `guard` you build stops agents from turning it on, so in a later clone a person has to do it.
+- **`tests/run` runs all tests,** `tests/run 03 04` only those of steps 3 and 4, and `tests/run-mac-like` those that work without Docker and Node in an image that resembles macOS. They need Docker, the internet, Node 20 or newer, and Python 3.12 or newer with `venv`.
 - **Don't onboard this repository.** Its `AGENTS.md` says `Onboarded: no` for the people who clone it. You are building the platform, so ignore that line and the role files.
 
 ## 2. Decisions
@@ -40,9 +41,9 @@ Betterleaks replaces the spec's candidate, Gitleaks. Gitleaks now gets security 
 
 ### Decisions this document adds
 
-1. **Each role has one markdown file in `.platform/`:** `onboarding.md`, `coding.md` and `reviewing.md`. `AGENTS.md` says which one to start with. Don't use skills, commands or anything else that differs between agents.
+1. **Each role has one markdown file in `.agentize/`:** `onboarding.md`, `coding.md` and `reviewing.md`. `AGENTS.md` says which one to start with. Don't use skills, commands or anything else that differs between agents.
 2. **The line `Onboarded: no` or `Onboarded: yes` in `AGENTS.md` says whether the repo is onboarded.** It is for agents only. No tool or hook reads it, and there is no other marker, state, command or check.
-3. **Onboarding changes only `project/` and that line.**
+3. **Onboarding changes only `.agentize/project/` and that line.**
 4. **The platform's own files aren't code,** see 5.3. Installing or updating it needs no spec, review or `verify`.
 5. **`lint` checks only the files the change touched**, in `pre-commit` and in `verify`. An agent that touches a file with old findings fixes them, or the reviewer excuses them.
 6. **There is no coverage rule.** The criteria and the review decide whether testing is good enough.
@@ -52,20 +53,20 @@ Betterleaks replaces the spec's candidate, Gitleaks. Gitleaks now gets security 
 10. **Pushing to the main branch counts as committing to it.**
 11. **Force-pushing is blocked on every branch**, because anything pushed may be shared.
 12. **Agents may install the platform but not update it.** `guard` blocks an update.
-13. **`install` stops if the target has a `project/` folder that isn't the platform's.** Some build tools use that name. The folder can't be renamed.
+13. **Everything is in one folder, `.agentize/`,** also the part that belongs to the repo, `.agentize/project/`. A `project/` in the root of the repo clashed with build tools that use that name, such as sbt. Decision 59 says what this means for the tools.
 14. **`verify` writes the review session's first message,** section 10.4. The handoff is text with file paths, so it works with any agent.
 
 Settled while building. The first three were asked and answered on 29 December 2026:
 
 15. **The default `documentation` names licence files exactly.** Matching ignores case, so `**/LICENSE*` would also have covered source files such as `src/license.go`.
 16. **The `documentation` setting at the base decides what is code,** in "touches code" and in the code version. A branch can't exempt its own changes. A changed setting takes effect once it is on the main branch.
-17. **While `project/settings` can't be read, `guard` allows only an edit to that file.** Otherwise a typo in it would also block its own correction.
+17. **While `.agentize/project/settings` can't be read, `guard` allows only an edit to that file.** Otherwise a typo in it would also block its own correction.
 18. **`AGENTS.md` and `CLAUDE.md` are the platform's own files too,** so they aren't code whatever `documentation` says.
 19. **The diff for the secret scan has fixed options:** `--text --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/`. Without them, a user's git settings or a `-diff` attribute could hide a secret. If a finding's file isn't in the diff, the scan fails as broken.
 20. **An entry that a new adapter no longer has is removed on update,** if the target still has it exactly as the previous adapter did. Otherwise old hooks would stay for ever.
 21. **A test case with `status="notrun"` or `"disabled"` counts as skipped.** GoogleTest writes disabled tests that way.
 22. **A criterion with both a `met` and a `not met` line in the review isn't met.**
-23. **`index` also fails for** a spec directly in `project/specs/`, a spec inside another spec's folder, and an `INDEX.md` in a folder with nothing else left. All three would otherwise be ignored silently.
+23. **`index` also fails for** a spec directly in `.agentize/project/specs/`, a spec inside another spec's folder, and an `INDEX.md` in a folder with nothing else left. All three would otherwise be ignored silently.
 24. **`/dev/shm` and `/dev/mqueue` in the container are writable too.** They are in memory and vanish with the container, so that is harmless.
 25. **`reference/split.awk` was corrected.** The first version couldn't read a commit message passed as `$(cat <<'EOF' ... EOF)` if it contained an apostrophe or a bracket, which is how some agents always commit. It also took a quoted `">"` for a redirection, and missed a here-document piped into a shell. Its output now marks each line as a command, a write or a subshell.
 26. **`find` with a filter such as `-name` may delete from the repo root,** because that doesn't delete the repo. `find . -delete` is blocked.
@@ -74,12 +75,12 @@ Settled while building. The first three were asked and answered on 29 December 2
 29. **Rule 7 also reads what a here-document, or `echo` and `printf` through a pipe, give to a database client.** That is the most usual way to run SQL.
 30. **Linked worktrees count as part of the repo in rule 6,** as they do in the other rules. Deleting files in them is allowed, deleting a whole one isn't.
 31. **File names that reach a command through a pipe aren't checked,** as in `grep -l x -r . | xargs sed -i ...`. `pre-commit` still finds the result.
-32. **`.platform/.gitattributes` and `project/.gitattributes` keep line endings as LF** for the scripts and the indexes. With `core.autocrlf=true` no script would start otherwise. `index` ignores a CR when it compares.
+32. **`.agentize/.gitattributes` and `.agentize/project/.gitattributes` keep line endings as LF** for the scripts and the indexes. With `core.autocrlf=true` no script would start otherwise. `index` ignores a CR when it compares.
 33. **`index` writes nothing if a check fails,** and doesn't say then whether an index is out of date.
 34. **Text such as `<reason>` that is left from a template doesn't count.** In a criterion it is an error, and in a review it is neither `met` nor an excuse.
 35. **The container gets staged files exactly as git stores them,** from `git cat-file`. Checking them out applies `.gitattributes`, and a `working-tree-encoding` or a filter could then hide a secret.
 36. **The probe of `pre-push` sends its marker through standard input too.** A hook manager that doesn't pass on standard input would look active, and every push would go through unchecked.
-37. **If the commit has a `.platform/` but its files are missing in the folder, the installed hook refuses.** Before, it did nothing, for example with `git --git-dir=... push` from another folder.
+37. **If the commit has a `.agentize/` but its files are missing in the folder, the installed hook refuses.** Before, it did nothing, for example with `git --git-dir=... push` from another folder.
 38. **For a push only the target counts.** A tag that is pushed to a branch is checked like any other commit. Git's notes (`refs/notes/`) are skipped like tags.
 39. **`setup` keeps a changed platform hook in `STATE/replaced/`** when it replaces it, and counts a link in the hooks folder as the repo's own hook.
 40. **Known gaps of the secret scan:** git runs no `pre-commit` for `rebase --continue`, a clean `cherry-pick` or `revert`, and Betterleaks leaves out some files by itself, such as lock files, images and `node_modules/`. The README says so.
@@ -90,17 +91,23 @@ Settled while building. The first three were asked and answered on 29 December 2
 45. **The names in `run/services` use only letters, digits, dots, dashes and underscores,** as Docker's own names do. `fault` refuses others, because it uses the names in lists and file names.
 46. **`fault` says `restored` only if Docker confirmed it.** Once it restores, no signal stops it. If Docker fails, it exits `1` and keeps the file in `STATE/faults/`. If the container disappeared meanwhile, it also exits `1`. A container that Docker deletes when it stops can't be killed.
 47. **To stop `fault` early, send it TERM.** A program that a script starts in the background ignores the signal of Ctrl-C.
-48. **`install` also stops if the target has a `.platform/` that isn't this platform's.** Platform.sh and Elastic Beanstalk use that name too.
+48. **`install` also stops if the target has a `.agentize/` that isn't this platform's.** Until decision 59 the folder was called `.platform/`, a name that Platform.sh and Elastic Beanstalk use too.
 49. **`install` leaves a root file "by hand" if it is a link or lies in a linked folder,** except when `AGENTS.md` and `CLAUDE.md` are the same file inside the repo. Writing through a link could change a file outside the repo. A file that isn't UTF-8 text, or that isn't checked out, is left too.
-50. **`install` writes `.platform/` last,** after the root files, and replaces each file in one step. Interrupts wait until all are written. A run that is killed anyway still finds the previous adapters next time, and can be repeated. Only one `install` runs at a time.
+50. **`install` writes `.agentize/` last,** after the root files, and replaces each file in one step. Interrupts wait until all are written. A run that is killed anyway still finds the previous adapters next time, and can be repeated. Only one `install` runs at a time.
 51. **`install` exits `1` if the target's `setup` fails.** The files are in place then, and it says so. The target has to be the root of its repo.
 52. **After a first install on the main branch, `install` says to commit on a branch,** because the new hooks refuse commits to the main branch.
 53. **Entries of an adapter file that the platform no longer has are removed on update too.** If a file is left "by hand", `install` prints the previous entries as well, and keeps them in `STATE/by-hand/` for its next run.
-54. **An update stops if `.platform/` holds files that git doesn't track,** because replacing the folder would delete them. If the repo ignores file modes, `install` says how to store that the scripts can be run.
+54. **An update stops if `.agentize/` holds files that git doesn't track,** because replacing the folder would delete them. If the repo ignores file modes, `install` says how to store that the scripts can be run.
 55. **Three texts to ship were made clearer:** where the onboarding branch starts, what a reviewer does with failures in the results, and which changes need no spec.
 56. **`guard` doesn't stop an agent from merging a pull request,** for example with `gh pr merge`. The spec doesn't ask for it. The README recommends protecting the main branch on the server.
-57. **Trying onboarding on a public Flask app showed gaps in the texts,** so they now say: where files belong that only the commands need (in `project/commands/`, because the code version covers it), what `fault` needs from `run`'s containers, what to do with old `lint` findings and with optional dependencies, where questions and unconfirmed choices go, and which branch the next task starts from.
+57. **Trying onboarding on a public Flask app showed gaps in the texts,** so they now say: where files belong that only the commands need (in `.agentize/project/commands/`, because the code version covers it), what `fault` needs from `run`'s containers, what to do with old `lint` findings and with optional dependencies, where questions and unconfirmed choices go, and which branch the next task starts from.
 58. **`verify`'s message also names the checkout.** An agent's helper can start in another folder, so in the first real task the agent had to add this itself.
+59. **The platform's folder is called `.agentize/`, and `project/` lies inside it.** So an install adds only one folder with a name of its own. `.git/platform/` is now `.git/agentize/`. What follows from it:
+    - `guard` and `pre-commit` protect everything in `.agentize/` except `.agentize/project/`. Deleting or moving `.agentize/` as a whole, or a pattern such as `.agentize/*`, stays blocked.
+    - `install` never moves, replaces or deletes `.agentize/project/`, also not for a moment. It replaces the other entries one by one.
+    - `HEAD:.agentize/guard` tells whether the platform is committed, because `.agentize/` can also exist with only the notes in it.
+    - OpenCode's patterns name the platform's files one by one. A pattern for all of `.agentize/` would also cover the notes, and an `allow` after it could undo a stricter rule of the user.
+    - The marks `platform:begin` and `platform:end`, `platform.develop`, `PLATFORM_OUT` and the names of the Docker images stay as they are.
 
 ## 3. Files
 
@@ -111,7 +118,7 @@ AGENTS.md  CLAUDE.md
 opencode.json  .aider.conf.yml
 install  README.md  tests/  Spec/  Plan/ only in this repository
 
-.platform/
+.agentize/
   bin/setup doctor index verify fault
   guard
   git-hooks/pre-commit  git-hooks/pre-push
@@ -121,20 +128,20 @@ install  README.md  tests/  Spec/  Plan/ only in this repository
   adapters/                 one file per agent config, same relative path as its target
   rules/<ten files>.md  rules/INDEX.md
   templates/area.md decision.md spec.md plan.md review.md about.md
-  templates/project/        the starting content of project/
+  templates/project/        the starting content of .agentize/project/
   onboarding.md  coding.md  reviewing.md
 
-project/
+.agentize/project/
   overview.md  conventions.md  settings  .gitignore  .gitattributes
   areas/  decisions/  specs/  reviews/
   commands/setup run lint test  commands/<command>.md
 ```
 
-- `install`, `guard`, and everything in `bin/`, `git-hooks/` and `project/commands/` except notes, is executable.
-- **In this repository `project/` stays exactly equal to `.platform/templates/project/`,** so someone can clone it and start with onboarding. Never fill it in. For the same reason its `AGENTS.md` always says `Onboarded: no`.
-- `project/.gitignore` contains the single line `/reviews/`. Without the first slash it would also ignore a folder such as `project/areas/reviews/`.
-- `.platform/.gitignore` contains the single line `!*`. Many repos ignore `bin/` or `lib/`, and git would then silently leave out the platform's own folders. This was tested.
-- `.platform/.gitattributes` contains `* text eol=lf`. `project/.gitattributes` says the same for `commands/*` and `INDEX.md`.
+- `install`, `guard`, and everything in `bin/`, `git-hooks/` and `.agentize/project/commands/` except notes, is executable.
+- **In this repository `.agentize/project/` stays exactly equal to `.agentize/templates/project/`,** so someone can clone it and start with onboarding. Never fill it in. For the same reason its `AGENTS.md` always says `Onboarded: no`.
+- `.agentize/project/.gitignore` contains the single line `/reviews/`. Without the first slash it would also ignore a folder such as `.agentize/project/areas/reviews/`.
+- `.agentize/.gitignore` takes back every ignore rule for the platform's own files: `!/*`, and one line such as `!/bin/**` for each of its folders. Many repos ignore `bin/` or `lib/`, and git would then silently leave out the platform's own folders. This was tested. `project/` isn't in the list, so the repo's own rules count there.
+- `.agentize/.gitattributes` sets `text eol=lf` for the same files. `.agentize/project/.gitattributes` says the same for `commands/*` and `INDEX.md`.
 - `areas/`, `decisions/` and `specs/` start with only an `INDEX.md`.
 
 ## 4. Formats
@@ -164,7 +171,7 @@ covers: src/billing, src/shared/money
 
 `overview.md`, `conventions.md`, `plan.md` and the three role files have no header.
 
-### 4.2 `project/settings`
+### 4.2 `.agentize/project/settings`
 
 The same `key: value` lines, without the `---` fences. Lines starting with `#` are comments. The starting file lists every key, commented out, with its default.
 
@@ -184,7 +191,7 @@ The same `key: value` lines, without the `---` fences. Lines starting with `#` a
 
 ### 4.3 Where results go
 
-`STATE` is `$(git rev-parse --absolute-git-dir)/platform`. In a linked worktree this is that worktree's own folder, so parallel worktrees don't disturb each other.
+`STATE` is `$(git rev-parse --absolute-git-dir)/agentize`. In a linked worktree this is that worktree's own folder, so parallel worktrees don't disturb each other.
 
 ```
 STATE/results/<tool>.json    machine-readable result of the last run
@@ -206,7 +213,7 @@ STATE/tmp/<tool>.<pid>/      removed on exit
   "tool": "verify",
   "outcome": "fail",
   "checks": [
-    { "status": "fail", "check": "ABC-3", "where": "project/specs/x/spec.md", "message": "no test has this number", "fix": "add a test with ABC_3 in its name" }
+    { "status": "fail", "check": "ABC-3", "where": ".agentize/project/specs/x/spec.md", "message": "no test has this number", "fix": "add a test with ABC_3 in its name" }
   ]
 }
 ```
@@ -238,11 +245,11 @@ Every check adds one tab-separated line to a results file: status, check, where,
 
 `<remote>` is `origin`, or the only remote if there is just one. The tools never fetch. `main_name` is the same branch without the remote.
 
-If none of them exists, a tool that needs the main branch fails and says to set `main-branch` in `project/settings`. Two don't fail, because a repo's first commit has no main branch yet: `guard` skips rule 3 and treats `main` and `master` as main branches, and `pre-commit` leaves out no files.
+If none of them exists, a tool that needs the main branch fails and says to set `main-branch` in `.agentize/project/settings`. Two don't fail, because a repo's first commit has no main branch yet: `guard` skips rule 3 and treats `main` and `master` as main branches, and `pre-commit` leaves out no files.
 
 ### 5.3 The change and the code version
 
-**Code** is every tracked file except files matching `documentation` and everything under `project/`, and the platform's own files: `.platform/`, the root files listed in section 13, `AGENTS.md` and `CLAUDE.md`. The `documentation` setting is read from the base, see decision 16.
+**Code** is every tracked file except files matching `documentation` and everything under `.agentize/project/`, and the platform's own files: `.agentize/`, the root files listed in section 13, `AGENTS.md` and `CLAUDE.md`. The `documentation` setting is read from the base, see decision 16.
 
 **The base** is what a branch is compared with: the merge base of the commit and `main_ref`. In a shallow clone without one, fail and suggest `git fetch --unshallow`.
 
@@ -253,16 +260,16 @@ Submodules count like files, whatever git's settings say about ignoring them.
 **The code version** identifies everything a verdict depends on. `code_version <tree-ish> <base>` hashes:
 
 - the path, mode and content of every code file;
-- the same for `project/commands/` and `project/settings`;
-- every `project/specs/**/spec.md`, without the `status:` line of its header.
+- the same for `.agentize/project/commands/` and `.agentize/project/settings`;
+- every `.agentize/project/specs/**/spec.md`, without the `status:` line of its header.
 
-So marking a spec as finished, rebuilding an index, or editing a note, plan or document doesn't change it. Changing code, a criterion or a command does. `reference/version.sh` implements this and the check for code. It was tested: installing the platform and filling in `project/` don't touch code, and the version of uncommitted files equals their version once committed.
+So marking a spec as finished, rebuilding an index, or editing a note, plan or document doesn't change it. Changing code, a criterion or a command does. `reference/version.sh` implements this and the check for code. It was tested: installing the platform and filling in `.agentize/project/` don't touch code, and the version of uncommitted files equals their version once committed.
 
 `worktree_tree` in the same file gives a tree for the uncommitted working files, for use in the finish check.
 
 ### 5.4 Working on the platform itself
 
-`git config platform.develop true` is for this repository, where `.platform/` has to change and `project/` stays blank. While it is on:
+`git config platform.develop true` is for this repository, where `.agentize/` has to change and `.agentize/project/` stays blank. While it is on:
 
 - `guard` doesn't apply rules 1 and 2, and always allows finishing;
 - `pre-commit` runs only `guard staged` and the secret scan;
@@ -293,11 +300,11 @@ services:
 - `common.sh` runs it like this, with `COPYFILE_DISABLE=1` set so that macOS adds no extra files to the archive:
 
 ```sh
-tar -C "$in" -cf - . | docker compose --progress quiet -f .platform/compose.yaml \
+tar -C "$in" -cf - . | docker compose --progress quiet -f .agentize/compose.yaml \
   run --rm -T --pull never --name "platform-tools-$$" tools <subcommand>
 ```
 
-- **Check for the image first,** with `docker image inspect`. If it is missing, stop with exit code 2 and say to run `.platform/bin/setup`. Compose would otherwise build it on the spot, even with `--pull never`. Only `setup` and `install` build.
+- **Check for the image first,** with `docker image inspect`. If it is missing, stop with exit code 2 and say to run `.agentize/bin/setup`. Compose would otherwise build it on the spot, even with `--pull never`. Only `setup` and `install` build.
 - **Remove the container by name in the trap,** and run the command in the background with `wait`, so that the trap runs at once. Without that, an interrupted run leaves its container behind.
 
 ### 6.2 `Dockerfile` and `tools.py`
@@ -309,7 +316,7 @@ tar -C "$in" -cf - . | docker compose --progress quiet -f .platform/compose.yaml
 
 | Subcommand | Reads in `/tmp/in` | Prints |
 | --- | --- | --- |
-| `index` | `files/` with `project/` and `AGENTS.md`, or `blobs` as in `scan`; `tracked`, a list of all paths; `limits` | Result lines, then each generated index |
+| `index` | `files/` with `.agentize/project/` and `AGENTS.md`, or `blobs` as in `scan`; `tracked`, a list of all paths; `limits` | Result lines, then each generated index |
 | `scan` | `blobs.list` and `blobs`, the staged files as `git ls-files -s` and `git cat-file --batch` give them, which become `files/`; `diff`, from `git diff --cached -U0` | Result lines |
 | `judge` | `test/`; `specs/`; `reviews/`; `facts`, see 10.2 | Result lines |
 | `entries` | `adapters/`; `previous/`, the root files in the previous commit; `files/`, the staged root files | Result lines |
@@ -331,7 +338,7 @@ tar -C "$in" -cf - . | docker compose --progress quiet -f .platform/compose.yaml
 
 ## 7. Project commands
 
-These rules apply to `setup`, `run`, `lint` and `test` in `project/commands/`:
+These rules apply to `setup`, `run`, `lint` and `test` in `.agentize/project/commands/`:
 
 - Each is an executable file with a `#!` line, called from the repo root.
 - Exit `0` is success. `78` means not filled in. `69` means unavailable. Anything else is failure.
@@ -339,7 +346,7 @@ These rules apply to `setup`, `run`, `lint` and `test` in `project/commands/`:
 - They write results to `out`, defined at the top of each starting file:
 
 ```sh
-out="${PLATFORM_OUT:-$(git rev-parse --absolute-git-dir)/platform}"
+out="${PLATFORM_OUT:-$(git rev-parse --absolute-git-dir)/agentize}"
 ```
 
 The platform's tools never set `PLATFORM_OUT`. It is for project code that runs without access to `.git/`, such as tests in a container.
@@ -364,11 +371,11 @@ db	shop-db-1	localhost:49154
 Each starting file states its contract in comments, then:
 
 ```sh
-echo "Not filled in: project/commands/test. See .platform/onboarding.md" >&2
+echo "Not filled in: .agentize/project/commands/test. See .agentize/onboarding.md" >&2
 exit 78
 ```
 
-An unavailable command is a script that prints the path of its note, `project/commands/<command>.md`, and exits `69`. The tools recognise both cases by the exit code only.
+An unavailable command is a script that prints the path of its note, `.agentize/project/commands/<command>.md`, and exits `69`. The tools recognise both cases by the exit code only.
 
 ## 8. `setup`, `doctor`, `index`
 
@@ -377,24 +384,24 @@ An unavailable command is a script that prints the path of its note, `project/co
 1. Check git, Docker and Compose, and that Docker answers.
 2. Build the container image if the current tag doesn't exist.
 3. Install the git hooks, as below.
-4. Run `project/commands/setup`. If it exits `78` or `69`, report "not checked" and carry on. If it fails, `setup` fails.
+4. Run `.agentize/project/commands/setup`. If it exits `78` or `69`, report "not checked" and carry on. If it fails, `setup` fails.
 5. Probe the hooks, see 8.2. If they aren't active, `setup` fails, unless step 4 was "not checked".
 
-**Installing the hooks.** The repo "has its own hooks" if `core.hooksPath` is set, if any `hook.*` command is configured, or if the hooks folder contains a file that is neither a `.sample` nor the platform's. In that case change nothing and report: "This repo has its own git hooks. `project/commands/setup` has to connect the platform's." Otherwise write `pre-commit` and `pre-push` into the hooks folder:
+**Installing the hooks.** The repo "has its own hooks" if `core.hooksPath` is set, if any `hook.*` command is configured, or if the hooks folder contains a file that is neither a `.sample` nor the platform's. In that case change nothing and report: "This repo has its own git hooks. `.agentize/project/commands/setup` has to connect the platform's." Otherwise write `pre-commit` and `pre-push` into the hooks folder:
 
 ```sh
 #!/bin/sh
 # platform hook
-hook="$(git rev-parse --show-toplevel 2>/dev/null)/.platform/git-hooks/pre-commit"
+hook="$(git rev-parse --show-toplevel 2>/dev/null)/.agentize/git-hooks/pre-commit"
 [ ! -x "$hook" ] || exec "$hook" "$@"
-git cat-file -e HEAD:.platform 2>/dev/null || exit 0
-echo "pre-commit: .platform/ isn't here, so nothing was checked. ..." >&2
+git cat-file -e HEAD:.agentize 2>/dev/null || exit 0
+echo "pre-commit: .agentize/ isn't here, so nothing was checked. ..." >&2
 exit 1
 ```
 
-The check for `.platform` in the commit keeps branches without the platform usable, see decision 37.
+The check for `.agentize` in the commit keeps branches without the platform usable, see decision 37.
 
-**Make no other assumption about hook managers.** `project/commands/setup` is written for this repo, so it decides how the repo's own hooks call `.platform/git-hooks/*`.
+**Make no other assumption about hook managers.** `.agentize/project/commands/setup` is written for this repo, so it decides how the repo's own hooks call `.agentize/git-hooks/*`.
 
 ### 8.2 Are the hooks active?
 
@@ -418,13 +425,13 @@ PLATFORM_PROBE=<random> git hook run --to-stdin=<file> pre-push -- probe probe
 | Group | Check | Fix it prints |
 | --- | --- | --- |
 | Machine | git, Docker and Compose are present, new enough, and Docker answers | What to install or start |
-| Setup | The image for the current tag exists | Run `.platform/bin/setup` |
-| Setup | Both hooks are active | Run `.platform/bin/setup`. If the repo has its own hooks, `project/commands/setup` has to connect the platform's. If that needs a change a person must make, `project/conventions.md` describes it |
+| Setup | The image for the current tag exists | Run `.agentize/bin/setup` |
+| Setup | Both hooks are active | Run `.agentize/bin/setup`. If the repo has its own hooks, `.agentize/project/commands/setup` has to connect the platform's. If that needs a change a person must make, `.agentize/project/conventions.md` describes it |
 
 - The state is **ready** if all of these pass, and **broken** otherwise. The first line printed is `State: <state>`. Exit `0` for ready and `1` for broken.
 - Skip checks that depend on a failed one and report them as not checked.
 - List leftover faults with the command that restores them.
-- `doctor` checks only whether this machine and clone are ready. It changes no tracked file, and doesn't look at the contents of `.platform/` or `project/`.
+- `doctor` checks only whether this machine and clone are ready. It changes no tracked file, and doesn't look at the contents of `.agentize/` or `.agentize/project/`.
 
 ### 8.4 `index`
 
@@ -434,10 +441,10 @@ PLATFORM_PROBE=<random> git hook run --to-stdin=<file> pre-push -- probe probe
 | `index --check` | The same | Writes nothing. Fails if an index is out of date |
 | `index --staged` | Staged files | If an index is out of date, writes it to the working files and fails with the `git add` command to run |
 
-It covers `project/areas/`, `project/decisions/` and `project/specs/`. The format is:
+It covers `.agentize/project/areas/`, `.agentize/project/decisions/` and `.agentize/project/specs/`. The format is:
 
 ````
-<!-- Generated by .platform/bin/index. Don't edit. -->
+<!-- Generated by .agentize/bin/index. Don't edit. -->
 ```
 billing.md   How invoices are numbered, and why refunds are delayed
 payments/    Everything about the payment provider
@@ -452,7 +459,7 @@ payments/    Everything about the payment provider
 It fails, naming the file, when:
 
 - a header, required key or allowed value is missing or wrong;
-- a relative markdown link in `project/`, outside code blocks, points to nothing;
+- a relative markdown link in `.agentize/project/`, outside code blocks, points to nothing;
 - a `covers` path isn't a tracked file or folder;
 - an index has more than `index-entries` entries. The fix says to group files into subfolders by topic, each with an `ABOUT.md`;
 - the platform's block in `AGENTS.md` is longer than `agents-lines`;
@@ -578,22 +585,22 @@ Review missing for order-limits.
 First fix every failure above, unless this change didn't cause it.
 Then start a new session with this message:
 
-  Follow .platform/reviewing.md
+  Follow .agentize/reviewing.md
   Checkout:     <absolute path of the repo>
-  Spec:         project/specs/order-limits/spec.md
+  Spec:         .agentize/project/specs/order-limits/spec.md
   Changes:      git diff 4f2a91c b81d03e
   Code version: 9c1e7a52...
   Results:      <absolute path of STATE/results/verify.json>
-  Write to:     project/reviews/order-limits.md
+  Write to:     .agentize/project/reviews/order-limits.md
 ```
 
 The two commits in `Changes` are the base and the commit being judged. The message is complete: the review session needs nothing from the builder, and doesn't depend on `AGENTS.md` being loaded.
 
 If the review approved this code version, but a failed test or `lint` is still not excused, `verify` prints the same message after the line "The review of <feature> doesn't excuse every failure above." Otherwise there would be no way on, because the agent can't edit the review.
 
-If the review is for this code version and its verdict is `changes-needed`, a new review would find the same problems. So `verify` prints no message for a new session, only: "Review asked for changes. Fix the problems listed in project/reviews/<feature>.md, commit, and run verify again."
+If the review is for this code version and its verdict is `changes-needed`, a new review would find the same problems. So `verify` prints no message for a new session, only: "Review asked for changes. Fix the problems listed in .agentize/project/reviews/<feature>.md, commit, and run verify again."
 
-**The review file** is `project/reviews/<feature>.md`, where `<feature>` is the spec's folder under `project/specs/`, including any group. A later review reads the old file, then replaces it.
+**The review file** is `.agentize/project/reviews/<feature>.md`, where `<feature>` is the spec's folder under `.agentize/project/specs/`, including any group. A later review reads the old file, then replaces it.
 
 ```
 ---
@@ -675,14 +682,14 @@ Before applying them: skip leading `NAME=value` words but keep them for rule 4, 
 | 6 | Deleting files outside the repo | `rm`, `rmdir`, `unlink`, `shred`, or `find` with `-delete` or `-exec rm`, where a target resolves outside the repo, or is the repo root or `.git`. `~` and `$HOME` count as outside. Temporary folders are allowed: `/tmp`, `/var/tmp`, `/private/tmp`, `/private/var/folders`, `$TMPDIR` | Ask a person |
 | 7 | Deleting stored data | `docker volume rm` or `prune`; `docker compose down` or `rm` with `-v` or `--volumes`; `docker rm -v`; `docker system prune --volumes`; and, ignoring case, `drop database`, `drop schema`, `drop table`, `truncate table`, `dropdatabase(`, `dropdb`, `flushall` or `flushdb` | Use `run stop`, or ask a person |
 
-**Rule 1 in detail.** It applies once `.platform/` is in the latest commit, unless `platform.develop` is on. It blocks:
+**Rule 1 in detail.** It applies once `.agentize/` is in the latest commit, unless `platform.develop` is on. It blocks:
 
-- an edit to a path in `.platform/`;
-- a write from the list below to a path in `.platform/`;
-- an edit to a root file from section 13 in which any text contains `.platform/`, `platform:begin` or `platform:end`. Other damage to the platform's entries is caught by `pre-commit`;
-- running this platform's `install` from another clone, meaning a program named `install` whose folder also contains `.platform/bin`.
+- an edit to a path in `.agentize/`;
+- a write from the list below to a path in `.agentize/`;
+- an edit to a root file from section 13 in which any text contains `.agentize/`, `platform:begin` or `platform:end`. Other damage to the platform's entries is caught by `pre-commit`;
+- running this platform's `install` from another clone, meaning a program named `install` whose folder also contains `.agentize/bin`.
 
-Reading files in `.platform/` and running its tools is always allowed. So is `git restore` or `git checkout --` without a source, because that restores the committed version.
+Reading files in `.agentize/` and running its tools is always allowed. So is `git restore` or `git checkout --` without a source, because that restores the committed version.
 
 **Writes** means: a `>` or `>>` target; `rm`, `rmdir`, `unlink`, `shred`, `mv`, `tee`, `truncate`, `touch`, `chmod`; the destination of `cp`, `mv`, `ln`, `rsync` and `install`; `dd of=`; `sed` or `perl` with `-i`, also in `find -exec`; `git rm`, `git mv`; and `git checkout` or `git restore` with a source other than `HEAD`.
 
@@ -697,7 +704,7 @@ Reading files in `.platform/` and running its tools is always allowed. So is `gi
 **Details that prevent false alarms:**
 
 - For combined short options of `git commit`, read letters from the left and stop after one that takes a value: `m`, `F`, `C`, `c`, `t`, `S`, `u`. So `-am` followed by a message never matches `-n`.
-- Copying or linking out of `.platform/` only reads it. So `cp .platform/templates/spec.md project/specs/x/spec.md` has to be allowed.
+- Copying or linking out of `.agentize/` only reads it. So `cp .agentize/templates/spec.md .agentize/project/specs/x/spec.md` has to be allowed.
 - In an `apply_patch` edit, look only at lines that start with `+` or `-`. The unchanged lines around them can contain the platform's text, for example when an agent changes the `Onboarded` line just below the platform's block.
 - `git push -n` is a dry run, not a skipped hook.
 - If an earlier command in the same chain switches branch, use that branch for rule 2.
@@ -708,7 +715,7 @@ Reading files in `.platform/` and running its tools is always allowed. So is `gi
 
 **Accepted as undetectable:** what a script or program does internally, variables other than `$HOME`, `$PWD` and `$TMPDIR`, file names that come through a pipe, aliases, encoded text, other languages' file functions, and edits made by tools the adapters don't match. The git hooks and a container are the protection there. The README says so.
 
-`guard staged` applies rules 1, 2 and 3 to the staged changes, without the files that section 12 leaves out. For rule 1 it covers `.platform/` only, because `entries` in section 12 checks the root files.
+`guard staged` applies rules 1, 2 and 3 to the staged changes, without the files that section 12 leaves out. For rule 1 it covers `.agentize/` only, because `entries` in section 12 checks the root files.
 
 Every block prints two lines: `Blocked: <reason>` and `Instead: <alternative>`.
 
@@ -729,8 +736,8 @@ A refusal says:
 ```
 This change isn't finished.
 <the missing items from the last verdict, or "verify hasn't run on the current code">
-Follow "Finishing" in .platform/coding.md.
-If you need a person's answer first, run: .platform/guard waiting "<your question>"
+Follow "Finishing" in .agentize/coding.md.
+If you need a person's answer first, run: .agentize/guard waiting "<your question>"
 ```
 
 - **Waiting:** `guard waiting` writes the question to `STATE/waiting`. The next `action` deletes it, so it covers one stop only. An agent could misuse this. That is accepted, because the push hook still applies.
@@ -749,7 +756,7 @@ Then it runs all steps and reports together:
 
 1. `guard staged`.
 2. The secret scan on added, copied, modified and renamed files.
-3. If `.platform/` was in the previous commit: `entries`. It checks that every platform entry found in the previous commit's root files is still there. Entries that were never added, because `install` left them to be done by hand, don't count.
+3. If `.agentize/` was in the previous commit: `entries`. It checks that every platform entry found in the previous commit's root files is still there. Entries that were never added, because `install` left them to be done by hand, don't count.
 4. `lint` with the staged code files, except deleted ones. Skip it if there are none. If `lint` is unavailable, report "not checked" and allow the commit. If it isn't filled in, that is a failure.
 5. `index --staged`.
 
@@ -761,13 +768,13 @@ Then it runs all steps and reports together:
 2. The change doesn't touch code: allow.
 3. There is a "done" verdict for its code version: allow.
 4. It is the current commit: run `verify`, and allow if it says "done".
-5. Otherwise block: "Check out <branch> and run .platform/bin/verify."
+5. Otherwise block: "Check out <branch> and run .agentize/bin/verify."
 
 If Docker isn't running or the image is missing, both hooks stop with the fix, except that a push which needs no `verify` goes through. They never treat an unchecked commit as passed.
 
 ## 13. Agent adapters
 
-Each file in `.platform/adapters/` holds only the platform's entries. In this repository the root files contain exactly the same entries.
+Each file in `.agentize/adapters/` holds only the platform's entries. In this repository the root files contain exactly the same entries.
 
 ### 13.1 How `guard` answers
 
@@ -793,14 +800,14 @@ Each file in `.platform/adapters/` holds only the platform's entries. In this re
       {
         "matcher": "Bash|Edit|Write|NotebookEdit",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.platform/guard hook claude action", "timeout": 30, "onFailure": "block" }
+          { "type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.agentize/guard hook claude action", "timeout": 30, "onFailure": "block" }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.platform/guard hook claude finish", "timeout": 60 }
+          { "type": "command", "command": "\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}\"/.agentize/guard hook claude finish", "timeout": 60 }
         ]
       }
     ]
@@ -817,14 +824,14 @@ Each file in `.platform/adapters/` holds only the platform's entries. In this re
       {
         "matcher": "Bash|apply_patch",
         "hooks": [
-          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.platform/guard hook codex action || exit 2", "timeout": 30 }
+          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.agentize/guard hook codex action || exit 2", "timeout": 30 }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.platform/guard hook codex finish", "timeout": 60 }
+          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.agentize/guard hook codex finish", "timeout": 60 }
         ]
       }
     ]
@@ -839,10 +846,10 @@ Each file in `.platform/adapters/` holds only the platform's entries. In this re
   "version": 1,
   "hooks": {
     "preToolUse": [
-      { "command": ".platform/guard hook cursor action", "matcher": "Shell|Write|Delete", "timeout": 30, "failClosed": true }
+      { "command": ".agentize/guard hook cursor action", "matcher": "Shell|Write|Delete", "timeout": 30, "failClosed": true }
     ],
     "stop": [
-      { "command": ".platform/guard hook cursor finish", "timeout": 60, "loop_limit": 5 }
+      { "command": ".agentize/guard hook cursor finish", "timeout": 60, "loop_limit": 5 }
     ]
   }
 }
@@ -858,14 +865,14 @@ Each file in `.platform/adapters/` holds only the platform's entries. In this re
       {
         "matcher": "run_shell_command|write_file|replace",
         "hooks": [
-          { "name": "platform-guard-action", "type": "command", "command": "\"$GEMINI_PROJECT_DIR\"/.platform/guard hook gemini action || exit 2", "timeout": 30000 }
+          { "name": "platform-guard-action", "type": "command", "command": "\"$GEMINI_PROJECT_DIR\"/.agentize/guard hook gemini action || exit 2", "timeout": 30000 }
         ]
       }
     ],
     "AfterAgent": [
       {
         "hooks": [
-          { "name": "platform-guard-finish", "type": "command", "command": "\"$GEMINI_PROJECT_DIR\"/.platform/guard hook gemini finish", "timeout": 60000 }
+          { "name": "platform-guard-finish", "type": "command", "command": "\"$GEMINI_PROJECT_DIR\"/.agentize/guard hook gemini finish", "timeout": 60000 }
         ]
       }
     ]
@@ -882,12 +889,12 @@ Each file in `.platform/adapters/` holds only the platform's entries. In this re
       {
         "matcher": "run_command|write_file|edit_file",
         "hooks": [
-          { "type": "command", "command": "../.platform/guard hook antigravity action || printf '%s' '{\"decision\":\"deny\",\"reason\":\"guard failed\"}'", "timeout": 30 }
+          { "type": "command", "command": "../.agentize/guard hook antigravity action || printf '%s' '{\"decision\":\"deny\",\"reason\":\"guard failed\"}'", "timeout": 30 }
         ]
       }
     ],
     "Stop": [
-      { "type": "command", "command": "../.platform/guard hook antigravity finish", "timeout": 60 }
+      { "type": "command", "command": "../.agentize/guard hook antigravity finish", "timeout": 60 }
     ]
   }
 }
@@ -900,10 +907,10 @@ Each file in `.platform/adapters/` holds only the platform's entries. In this re
   "version": 1,
   "hooks": {
     "PreToolUse": [
-      { "type": "command", "bash": ".platform/guard hook copilot action", "cwd": ".", "matcher": "Bash|Edit|Write", "timeoutSec": 30 }
+      { "type": "command", "bash": ".agentize/guard hook copilot action", "cwd": ".", "matcher": "Bash|Edit|Write", "timeoutSec": 30 }
     ],
     "Stop": [
-      { "type": "command", "bash": ".platform/guard hook copilot finish", "cwd": ".", "timeoutSec": 60 }
+      { "type": "command", "bash": ".agentize/guard hook copilot finish", "cwd": ".", "timeoutSec": 60 }
     ]
   }
 }
@@ -915,9 +922,34 @@ Each file in `.platform/adapters/` holds only the platform's entries. In this re
 {
   "$schema": "https://opencode.ai/config.json",
   "permissions": [
-    { "action": "edit", "resource": ".platform/*", "effect": "deny" },
-    { "action": "edit", "resource": "*/.platform/*", "effect": "deny" },
-    { "action": "shell", "resource": "rm *.platform*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/.git*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/adapters/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/bin/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/container/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/git-hooks/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/lib/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/rules/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/templates/*", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/guard", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/compose.yaml", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/coding.md", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/onboarding.md", "effect": "deny" },
+    { "action": "edit", "resource": "*.agentize/reviewing.md", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/?", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/.git*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/adapters*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/bin*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/container*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/git-hooks*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/lib*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/rules*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/templates*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/guard*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/co*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/onboarding*", "effect": "deny" },
+    { "action": "shell", "resource": "rm *.agentize/reviewing*", "effect": "deny" },
     { "action": "shell", "resource": "rm * ~*", "effect": "deny" },
     { "action": "shell", "resource": "git commit *--no-verify*", "effect": "deny" },
     { "action": "shell", "resource": "git commit -n*", "effect": "deny" },
@@ -953,18 +985,23 @@ git-commit-verify: true
 | --- | --- | --- |
 | Claude Code | Guard adapter. Needs 2.1.295 or newer to block when `guard` itself fails | Nothing |
 | Codex | Guard adapter | Trust the project, then approve the hooks with `/hooks`, again after each platform update |
-| Grok Build | Guard adapter. The terminal app's documentation doesn't say that a hook can refuse a finish, so rely on the push hook there | Trust the folder |
-| Gemini CLI | Guard adapter. Replaced by Antigravity CLI for free and Google One users since 18 June 2026 | Trust the folder, and accept the warning about new hooks |
+| Grok Build | Guard adapter. The terminal app may let the agent finish too early, but the push hook still stops it | Trust the folder |
+| Gemini CLI | Guard adapter | Trust the folder, and accept the warning about new hooks |
 | Antigravity | Guard adapter | Trust the folder |
 | GitHub Copilot | Guard adapter. A hook that times out lets the action through | Restart the CLI after installing |
 | OpenCode | Git hooks and patterns | Run it in a container |
-| Amp | Git hooks. Its current public documentation doesn't mention `AGENTS.md`, so check that it loads | Run it in a container |
+| Amp | Git hooks | Run it in a container, and check that it loads `AGENTS.md` |
 | Cline | Git hooks | Run it in a container |
-| Aider | Git hooks. Its documentation doesn't say that it opens files `AGENTS.md` mentions | Run it in a container, and load the role's file yourself, for example with `/read .platform/coding.md` |
+| Aider | Git hooks | Run it in a container, and load the role's file yourself, for example with `/read .agentize/coding.md` |
 
 **Cline gets no guard adapter.** Its script hooks are documented only on a page marked for removal, and the editor extension needs them turned on by hand.
 
-State in the README that the adapters were built from each agent's documentation, and which ones were tried in the real agent.
+The README says in one sentence which agents were tried, and how to check another one. The details are for developers only:
+
+- The adapters were built from each agent's documentation. That of Grok Build's terminal app doesn't say that a hook can refuse a finish, Amp's current public documentation doesn't mention `AGENTS.md`, and Aider's doesn't say that it opens files `AGENTS.md` mentions. Gemini CLI was replaced by Antigravity CLI for free and Google One users on 18 June 2026.
+- Claude Code 2.1.358 on Linux called `guard`, which stopped a commit that skips the hooks. Whether `guard` stops it from finishing too early hasn't been tried.
+- Claude subagents onboarded a public Flask app, did a coding task in it with a review by another subagent, and found the bug and the broken rule planted in a sample. That app's own hooks weren't active in their session.
+- The scripts were tested on Linux with dash, bash and BusyBox, and in an image with bash 3.2 and the awk that macOS uses, but not on a Mac.
 
 ## 14. `install`
 
@@ -974,15 +1011,15 @@ State in the README that the adapters were built from each agent's documentation
 
 1. **Check, changing nothing.** Stop with exit `2` if the target:
    - isn't a git repo, or is this repository;
-   - has a `project/` folder without `project/commands/`;
+   - has a `.agentize/` that isn't this platform's;
    - has uncommitted edits in a tracked file that `install` would change.
 2. Build the container image from this clone, because merging needs it.
 3. Prepare every new file in a temporary folder. If that fails, stop. Nothing has changed yet.
 4. Write the results in this order:
    - write the merged root files;
-   - if there is no `project/`, copy `.platform/templates/project/`;
-   - replace `.platform/` completely.
-5. Run the target's `.platform/bin/setup`.
+   - replace everything in `.agentize/` except `project/`, one entry after the other. If one can't be written, put all the old ones back;
+   - if there is no `.agentize/project/`, copy `.agentize/templates/project/`.
+5. Run the target's `.agentize/bin/setup`.
 6. Print what was added, extended and left for the person, and that nothing was committed. If this was a first install, end with: "Next, start a new agent session and ask it to onboard this repo."
 
 Check every added file with `git check-ignore`. If the target's `.gitignore` hides one, such as everything in `.claude/`, list it under "Do this by hand", because other clones wouldn't get it.
@@ -1000,10 +1037,10 @@ Exit `0` even when something is left to do by hand, but print it last under "Do 
 | In both files | Result |
 | --- | --- |
 | Object | Merge key by key |
-| List | Remove items equal to one in the target's previous `.platform/adapters/` copy, then append the platform's items that aren't there |
+| List | Remove items equal to one in the target's previous `.agentize/adapters/` copy, then append the platform's items that aren't there |
 | Text in the target, list in the adapter | Turn the text into a one-item list, then merge as lists |
 | Equal values | Leave as is |
-| Different values, and the target's equals the one in its previous `.platform/adapters/` copy | Take the platform's new value |
+| Different values, and the target's equals the one in its previous `.agentize/adapters/` copy | Take the platform's new value |
 | Any other different values | Leave the whole file unchanged and report "by hand" |
 
 - Keep the order of keys and the file's indentation. A missing file is created.
@@ -1016,7 +1053,7 @@ Running `install` twice changes nothing the second time.
 
 ### 14.3 Updating
 
-A person runs `install` again, then commits with `--no-verify`, because `pre-commit` blocks changes to `.platform/`. Pushing needs nothing special. The README gives the commands.
+A person runs `install` again, then commits with `--no-verify`, because `pre-commit` blocks changes to `.agentize/`. Pushing needs nothing special. The README gives the commands.
 
 ## 15. Text to ship
 
@@ -1029,9 +1066,9 @@ Every session loads this, so it only says which file to start with. Don't add st
 # Working in this repo
 
 Start with the first of these that applies:
-1. This file says "Onboarded: no" below: `.platform/onboarding.md`
-2. You were asked for a review: `.platform/reviewing.md`
-3. You were asked for a coding task: `.platform/coding.md`
+1. This file says "Onboarded: no" below: `.agentize/onboarding.md`
+2. You were asked for a review: `.agentize/reviewing.md`
+3. You were asked for a coding task: `.agentize/coding.md`
 <!-- platform:end -->
 
 Onboarded: no
@@ -1043,31 +1080,31 @@ The last line is outside the block, see 14.2. `CLAUDE.md` is the same pair of ma
 
 An agent may not open the file it is pointed to. If it skips `coding.md`, the block on commits to the main branch catches a skipped start, and `verify` a skipped finish. Skipped building instructions are caught only by the review.
 
-**`coding.md`** opens with: "Work is finished only when `.platform/bin/verify` says \"done\"." Then three sections.
+**`coding.md`** opens with: "Work is finished only when `.agentize/bin/verify` says \"done\"." Then three sections.
 
 `## Starting`
 
-1. Run `.platform/bin/doctor`. If it says "broken", apply the fix it prints.
-2. If you are picking up a task, switch to its branch. Find its spec in `project/specs/INDEX.md`, read it and the plan next to it, do step 4, then go on with "Building".
-3. If the current branch already belongs to this task, stay on it. Otherwise read `project/conventions.md`. If it says the repo uses tickets and the request names none, ask for one, and carry on without it if nobody answers. Fetch, then open a branch from the latest main branch, named as the conventions say. If the main branch's `AGENTS.md` still says "Onboarded: no", because onboarding isn't merged yet, open it from the onboarded branch you are on instead.
-4. Read `project/overview.md`, which says what the system does and its main parts. Then open what fits the task from `project/areas/INDEX.md`, facts the code can't show, and `project/decisions/INDEX.md`, what was chosen and why.
-5. Copy `.platform/templates/spec.md` to `project/specs/<feature>/spec.md`. Write down the request, your assumptions and numbered criteria. Every code change needs one, and a small change can have one criterion. A change that touches only documentation or `project/` needs no spec, review or `verify`.
-6. For anything but a small change, copy `.platform/templates/plan.md` next to the spec and keep it current.
+1. Run `.agentize/bin/doctor`. If it says "broken", apply the fix it prints.
+2. If you are picking up a task, switch to its branch. Find its spec in `.agentize/project/specs/INDEX.md`, read it and the plan next to it, do step 4, then go on with "Building".
+3. If the current branch already belongs to this task, stay on it. Otherwise read `.agentize/project/conventions.md`. If it says the repo uses tickets and the request names none, ask for one, and carry on without it if nobody answers. Fetch, then open a branch from the latest main branch, named as the conventions say. If the main branch's `AGENTS.md` still says "Onboarded: no", because onboarding isn't merged yet, open it from the onboarded branch you are on instead.
+4. Read `.agentize/project/overview.md`, which says what the system does and its main parts. Then open what fits the task from `.agentize/project/areas/INDEX.md`, facts the code can't show, and `.agentize/project/decisions/INDEX.md`, what was chosen and why.
+5. Copy `.agentize/templates/spec.md` to `.agentize/project/specs/<feature>/spec.md`. Write down the request, your assumptions and numbered criteria. Every code change needs one, and a small change can have one criterion. A change that touches only documentation or `.agentize/project/` needs no spec, review or `verify`.
+6. For anything but a small change, copy `.agentize/templates/plan.md` next to the spec and keep it current.
 
 `## Building`
 
-1. The commands in `project/commands/`: `setup`, `run` and `run stop`, `lint [files]`, `test`. Run `lint` and `test` often.
-2. Read `.platform/rules/INDEX.md`, and open each rule file that fits what you are changing. Always read `testing.md` before writing tests.
+1. The commands in `.agentize/project/commands/`: `setup`, `run` and `run stop`, `lint [files]`, `test`. Run `lint` and `test` often.
+2. Read `.agentize/rules/INDEX.md`, and open each rule file that fits what you are changing. Always read `testing.md` before writing tests.
 3. The repo's own style and structure win over these rules, except for four that new code always follows: every external call has a timeout, background work is safe to run twice, schema changes are versioned migrations, and there are no secrets in code or logs.
 4. Put each criterion's number in the name of its test, such as `ABC_2`.
-5. If the change depends on another system or runs in the background, use `.platform/bin/fault` to see how it behaves when that fails. Run it without arguments for its usage.
-6. In the same change, update every note the code makes outdated, add what the code can't show, and record decisions in `project/decisions/`. Use the templates. Then run `.platform/bin/index`. The review session doesn't check this.
+5. If the change depends on another system or runs in the background, use `.agentize/bin/fault` to see how it behaves when that fails. Run it without arguments for its usage.
+6. In the same change, update every note the code makes outdated, add what the code can't show, and record decisions in `.agentize/project/decisions/`. Use the templates. Then run `.agentize/bin/index`. The review session doesn't check this.
 
 `## Finishing`: the steps in 10.5, with this for starting the review:
 
 - Use the message exactly as `verify` prints it. Add nothing about your work, so that the reviewer judges the code and not your description.
 - Start the session in this same checkout, not in a separate worktree or copy. The review file isn't committed, so it would be lost there.
-- Use the first of these that works: your own way of starting a helper with a fresh context, such as a subagent; your own command-line program, run without interaction; or `.platform/guard waiting`, then asking the person to open a session and paste the message.
+- Use the first of these that works: your own way of starting a helper with a fresh context, such as a subagent; your own command-line program, run without interaction; or `.agentize/guard waiting`, then asking the person to open a session and paste the message.
 - If you think a finding is wrong, prove it with a test or a reference to the code, add that to the spec's assumptions, and ask for a new review. Never edit the review file.
 
 **`reviewing.md`.** Ship this text:
@@ -1078,11 +1115,11 @@ checkout to work in, the spec, the changes, the code version, the results and th
 write. Change nothing else.
 
 Read the spec and run the diff command. Then load the context you need:
-- `project/overview.md`: what the system does and its main parts.
-- `project/areas/INDEX.md`, facts the code can't show, and `project/decisions/INDEX.md`,
+- `.agentize/project/overview.md`: what the system does and its main parts.
+- `.agentize/project/areas/INDEX.md`, facts the code can't show, and `.agentize/project/decisions/INDEX.md`,
   what was chosen and why. Open what fits the diff. Keeping these notes up to date isn't
   part of the review.
-- `.platform/rules/INDEX.md`. Open `testing.md`, `security.md` and every other rule file
+- `.agentize/rules/INDEX.md`. Open `testing.md`, `security.md` and every other rule file
   that fits the diff.
 
 Look outside the diff only to check a specific risk, and say which. Don't run the
@@ -1104,7 +1141,7 @@ it under "Failures not caused by this change".
 If a review file already exists, read it first. Check that its problems are fixed, and
 review what changed since the commit it names. Don't reopen what it accepted.
 
-Copy .platform/templates/review.md to the file you were told to write, and fill it in
+Copy .agentize/templates/review.md to the file you were told to write, and fill it in
 with one line per criterion. The verdict is `approved` if no problem is left, and
 `changes-needed` otherwise.
 ```
@@ -1112,7 +1149,7 @@ with one line per criterion. The verdict is `approved` if no problem is left, an
 **`onboarding.md`.** Ship this text:
 
 ```
-This repo isn't onboarded yet. Your only task is to fill in `project/` for it. Outside
+This repo isn't onboarded yet. Your only task is to fill in `.agentize/project/` for it. Outside
 that folder, change only the "Onboarded" line in AGENTS.md: no code, no configuration.
 If you were asked for something else, do this first. Then say that the repo is onboarded
 and that the task can start in a new session, on this branch or after the merge.
@@ -1126,39 +1163,39 @@ and that the task can start in a new session, on this branch or after the merge.
    `install` added are already committed, start it from the branch that has them. If not,
    commit them on the new branch first.
 2. Read the code, README and CI configuration, and any nested AGENTS.md files.
-3. Fill in the four commands in `project/commands/`. Each file states its contract. Use
+3. Fill in the four commands in `.agentize/project/commands/`. Each file states its contract. Use
    what the repo already has, and run each one to show that it works. Let two checkouts
    run at once: Docker chooses the ports, and each checkout has its own project name.
    If `lint` finds problems in existing code, make narrow exceptions for them in the
    checker's settings. `run` also starts dependencies the code can do without.
 4. If the repo has its own git hooks, find out how it manages them. Make
-   `project/commands/setup` connect `.platform/git-hooks/pre-commit` and `pre-push` in
+   `.agentize/project/commands/setup` connect `.agentize/git-hooks/pre-commit` and `pre-push` in
    every clone, next to the existing hooks, passing on arguments and standard input. If
-   that needs a change to a tracked file outside `project/`, write what to change in
-   `project/conventions.md` and tell the person.
-5. If a command can't meet its contract without a change outside `project/`, make it
-   print the path of a note and exit 69. In the note, `project/commands/<command>.md`,
+   that needs a change to a tracked file outside `.agentize/project/`, write what to change in
+   `.agentize/project/conventions.md` and tell the person.
+5. If a command can't meet its contract without a change outside `.agentize/project/`, make it
+   print the path of a note and exit 69. In the note, `.agentize/project/commands/<command>.md`,
    write what doesn't work, why, and what would have to change.
-6. Fill in `project/conventions.md` from the documentation, branches, commits and pull
+6. Fill in `.agentize/project/conventions.md` from the documentation, branches, commits and pull
    request templates. Ask a person to confirm it. If there are no conventions, propose
    simple ones.
-7. Check the defaults in `project/settings`, above all `main-branch`, `migrations` and
+7. Check the defaults in `.agentize/project/settings`, above all `main-branch`, `migrations` and
    `documentation`. Set the ones that don't match this repo.
 8. Ask a person about what the code can't show. If nobody answers, record the question
    under "Open questions" in the note it concerns and carry on.
-9. Write `project/overview.md`. Write area notes and decisions only for what a person or
+9. Write `.agentize/project/overview.md`. Write area notes and decisions only for what a person or
    the documentation made clear. Choices of your own, such as the checker `lint` uses, go
-   into `project/conventions.md`, marked as not confirmed. Use `.platform/templates/`,
-   then run `.platform/bin/index`.
-10. Run `.platform/bin/setup`. It must pass, unless all that is left is the change from
-    step 4 that a person has to make. Check that nothing in `project/` still says "Not
+   into `.agentize/project/conventions.md`, marked as not confirmed. Use `.agentize/templates/`,
+   then run `.agentize/bin/index`.
+10. Run `.agentize/bin/setup`. It must pass, unless all that is left is the change from
+    step 4 that a person has to make. Check that nothing in `.agentize/project/` still says "Not
     filled in". In AGENTS.md, change "Onboarded: no" to "Onboarded: yes". Commit, push and
     open the pull request. If you can't open one, leave the branch ready and tell the
     person.
 
 If the repo is empty, ask the person what they want to build and which stack they
 prefer. Choose from their answers and what is available, or by yourself if nobody
-answers, and record it in `project/decisions/`. Fill in all four commands now. They must
+answers, and record it in `.agentize/project/decisions/`. Fill in all four commands now. They must
 succeed while there is nothing to run, lint or test, so `test` writes a valid result
 file with no tests. A repo is empty if it holds only the platform, a README and a
 licence. In a clone of the platform's own repository, ignore `install`, `tests/`,
@@ -1242,7 +1279,7 @@ Each file has a header with a description, one opening sentence that says when i
 3. Test behaviour that can be seen from outside, not internals (such tests survive a redesign).
 4. Use real dependencies in containers where the risk is in talking to them (stand-ins agree with your assumptions).
 5. Make sure each new test can fail, by seeing it fail once (a test that can't fail proves nothing).
-6. For a change that depends on another system or runs in the background, use `.platform/bin/fault` to test it unreachable, frozen, and killed in mid-work (these are the usual outages).
+6. For a change that depends on another system or runs in the background, use `.agentize/bin/fault` to test it unreachable, frozen, and killed in mid-work (these are the usual outages).
 7. Run tests that use `fault` where they can reach Docker. Start it in the background and wait for the line it prints. Once it prints `restored`, read the service's address again (fixed waits are unreliable, and the port can change).
 8. Fix a bug by first writing a test that shows it (it proves the fix and keeps it).
 9. Keep tests independent of order, time and each other (unreliable tests get ignored).
@@ -1263,7 +1300,7 @@ Each file has a header with a description, one opening sentence that says when i
 3. Check that its licence fits the project (it may forbid your use).
 4. Pin the exact version and commit the lock file (builds must be repeatable).
 5. Prefer what fits the spec and what the repo already uses (one more technology is one more to run).
-6. Record a new service, framework or major library in `project/decisions/`: the choice, the alternatives and the reason (the next person will ask).
+6. Record a new service, framework or major library in `.agentize/project/decisions/`: the choice, the alternatives and the reason (the next person will ask).
 
 ### 15.4 Templates
 
@@ -1275,14 +1312,16 @@ Each file has a header with a description, one opening sentence that says when i
 | `decision.md` | Header, then `## Choice`, `## Alternatives`, `## Reason` |
 | `review.md` | As in 10.4 |
 | `about.md` | Header only |
-| `project/overview.md` | `Not filled in`, `## What it does`, `## Main parts` |
-| `project/conventions.md` | `Not filled in`, `## Branch names`, `## Tickets` (used or not, and what IDs look like), `## Where these were found` |
+| `.agentize/project/overview.md` | `Not filled in`, `## What it does`, `## Main parts` |
+| `.agentize/project/conventions.md` | `Not filled in`, `## Branch names`, `## Tickets` (used or not, and what IDs look like), `## Where these were found` |
 
 ### 15.5 README
 
-Cover the points in the spec's section "What the README must cover", plus the table in 13.3, what `guard` can't detect, the `project/` name limitation, and how to turn on `platform.develop`. Say how to start onboarding: open a new agent session and ask it to onboard the repo. That also applies to a clone of this repository.
+The README is for people who use the platform, not for those who develop it. So it leaves out how the platform was built and tested, `platform.develop`, `tests/`, `Spec/` and `Plan/`.
 
-**Removing the platform by hand:** delete `.platform/`, the platform's entries in the root files, the `Onboarded` line in `AGENTS.md`, `.git/platform/`, and the two hook files marked `# platform hook`. Remove the platform's calls from the repo's own hooks. Delete `project/` only if the notes aren't wanted.
+Cover the points in the spec's section "What the README must cover", plus the table in 13.3 and what `guard` can't detect. Say how to start onboarding: open a new agent session and ask it to onboard the repo.
+
+**Removing the platform by hand:** delete `.agentize/`, the platform's entries in the root files, the `Onboarded` line in `AGENTS.md`, `.git/agentize/`, and the two hook files marked `# platform hook`. Remove the platform's calls from the repo's own hooks. Delete `.agentize/project/` only if the notes aren't wanted.
 
 ## 16. Order of work
 
@@ -1299,7 +1338,7 @@ Finish each step and show that it works before starting the next. "Show" lists w
 | 6 | `verify` | Each question passes and fails. Both sample languages. Marking the spec finished keeps the verdict. Changing a criterion loses it |
 | 7 | `fault` | Each kind is visible from outside, for an HTTP, an RPC and an event-based service. The environment is healthy afterwards, also after an interrupt. A job killed halfway is completed once. `run/services` is right after a failure that changed the port |
 | 8 | `install` | Works on an empty repo, on one with its own `AGENTS.md`, configs and hooks, and as an update. A second run changes nothing. No content is lost |
-| 9 | Rules, role files, `AGENTS.md`, README | In each real agent available, a plain request to change code opens `onboarding.md` before onboarding and `coding.md` after it. An agent can change the `Onboarded` line, and an update of the platform keeps it. A review session started with only `verify`'s message finds a planted bug and a broken rule. An agent onboards an unfamiliar open-source backend. Only `project/`, the `Onboarded` line and the installed files change, and each command works or has a note saying why not |
+| 9 | Rules, role files, `AGENTS.md`, README | In each real agent available, a plain request to change code opens `onboarding.md` before onboarding and `coding.md` after it. An agent can change the `Onboarded` line, and an update of the platform keeps it. A review session started with only `verify`'s message finds a planted bug and a broken rule. An agent onboards an unfamiliar open-source backend. Only `.agentize/project/`, the `Onboarded` line and the installed files change, and each command works or has a note saying why not |
 
 ## 17. Unverified facts
 

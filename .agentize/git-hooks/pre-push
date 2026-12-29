@@ -1,0 +1,41 @@
+#!/bin/sh
+# Lets a branch with code changes be pushed only if verify says "done" about it.
+
+PLATFORM=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P) || exit 2
+. "$PLATFORM/lib/common.sh" || exit 2
+start pre-push
+answer_probe
+cat >"$SCRATCH/refs"
+exec </dev/null
+forget_git_env
+if develop; then exit 0; fi
+
+head=$(git rev-parse -q --verify HEAD)
+# A hook that passes on its input can lose the last line break.
+while read -r local_ref commit remote_ref _ || [ -n "$local_ref" ]; do
+  case $commit in *[!0]*) ;; *) continue ;; esac
+  # A tag can also be pushed to a branch, so only the target counts.
+  case $remote_ref in refs/tags/* | refs/notes/*) continue ;; esac
+  branch=${remote_ref#refs/heads/}
+  base=$(change_base "$commit") || exit 2
+  if ! touches_code "$base" "$commit"; then
+    check pass "$branch" "" "no code changed" ""
+    continue
+  fi
+  version=$(code_version "$commit" "$base") || exit 2
+  if [ "$(head -n 1 "$STATE/verdicts/$version" 2>/dev/null)" = done ]; then
+    check pass "$branch" "" "verify said done" ""
+  elif [ "$commit" = "$head" ]; then
+    "$PLATFORM/bin/verify"
+    case $? in
+      0) check pass "$branch" "" "verify says done" "" ;;
+      1) check fail "$branch" "" "verify says this change isn't done" "Follow what verify printed above" ;;
+      *) broke "verify couldn't judge $branch" "Follow what it printed above" ;;
+    esac
+  else
+    name=${local_ref#refs/heads/}
+    check fail "$branch" "" "verify hasn't approved this commit" "Check out $name and run .agentize/bin/verify"
+  fi
+done <"$SCRATCH/refs"
+report pre-push
+exit $?

@@ -24,7 +24,7 @@ def cases(name):
 
 def guard(payload, agent="claude", cwd=REPO, env=None):
     text = payload if isinstance(payload, str) else json.dumps(payload)
-    return subprocess.run([REPO + "/.platform/guard", "hook", agent, "action"], input=text, text=True,
+    return subprocess.run([REPO + "/.agentize/guard", "hook", agent, "action"], input=text, text=True,
                           capture_output=True, cwd=cwd, env={**os.environ, "HOME": "/home/someone", "TMPDIR": "/tmp/mine", **(env or {})})
 
 
@@ -71,34 +71,40 @@ def edit(tool="Edit", **values):
 
 MARKED = "<!-- platform:end -->\n\nOnboarded: no"
 PATCH = "*** Begin Patch\n*** Update File: {}\n@@\n <!-- platform:end -->\n \n-Onboarded: no\n+Onboarded: yes\n*** End Patch"
-FULL = "platform in .platform/"
+FULL = "platform in .agentize/"
 ENTRIES = "platform's entries in "
 MIGRATION = "already on the main branch"
 for name, payload, blocked in (
     ("an ordinary edit", edit(file_path=REPO + "/src/app.js", old_string="a", new_string="b"), None),
-    ("a file outside the repo", edit("Write", file_path="/tmp/x", content=".platform/"), None),
-    ("a file in .platform", edit(file_path=REPO + "/.platform/guard", old_string="a", new_string="b"), FULL),
-    ("a relative path", edit("Write", file_path="./src/../.platform/new", content=""), FULL),
-    ("a notebook", edit("NotebookEdit", notebook_path=REPO + "/.platform/x.ipynb", new_source=""), FULL),
-    ("an odd name in .platform", edit("Write", file_path=REPO + "/.platform/$x ~", content=""), FULL),
-    ("the linked worktree's .platform", edit(file_path=WORK + "/linked/.platform/guard"), FULL),
-    ("a name that only looks like it", edit("Write", file_path=REPO + "/src/.platform/x", content=""), None),
+    ("a file outside the repo", edit("Write", file_path="/tmp/x", content=".agentize/"), None),
+    ("a file in .agentize", edit(file_path=REPO + "/.agentize/guard", old_string="a", new_string="b"), FULL),
+    ("a note", edit("Write", file_path=REPO + "/.agentize/project/overview.md", content="x"), None),
+    ("a project command", edit(file_path=REPO + "/.agentize/project/commands/lint", old_string="a", new_string="b"), None),
+    ("out of project/", edit("Write", file_path=REPO + "/.agentize/project/../lib/common.sh", content=""), FULL),
+    ("a name that starts like it", edit("Write", file_path=REPO + "/.agentize/projects", content=""), FULL),
+    ("our own line about a note", edit(file_path=REPO + "/AGENTS.md", old_string="a", new_string="see .agentize/project/overview.md"), None),
+    ("a note and a platform file in one line", edit(file_path=REPO + "/AGENTS.md", old_string="a", new_string=".agentize/project/x .agentize/coding.md"), ENTRIES),
+    ("a relative path", edit("Write", file_path="./src/../.agentize/new", content=""), FULL),
+    ("a notebook", edit("NotebookEdit", notebook_path=REPO + "/.agentize/x.ipynb", new_source=""), FULL),
+    ("an odd name in .agentize", edit("Write", file_path=REPO + "/.agentize/$x ~", content=""), FULL),
+    ("the linked worktree's .agentize", edit(file_path=WORK + "/linked/.agentize/guard"), FULL),
+    ("a name that only looks like it", edit("Write", file_path=REPO + "/src/.agentize/x", content=""), None),
     ("an old migration", edit(file_path=REPO + "/db/migrations/001.sql", old_string="a"), MIGRATION),
     ("an old migration, in other case", edit(file_path=REPO + "/db/Migrations/002.SQL", old_string="a"), MIGRATION),
     ("a new migration", edit("Write", file_path=REPO + "/db/migrations/003.sql", content="x"), None),
     ("a git hook", edit("Write", file_path=REPO + "/.git/hooks/pre-commit", content="x"), "git hooks folder"),
     ("the Onboarded line", edit(file_path=REPO + "/AGENTS.md", old_string="Onboarded: no", new_string="Onboarded: yes"), None),
     ("the platform's block", edit(file_path=REPO + "/AGENTS.md", old_string=MARKED, new_string="x"), ENTRIES + "AGENTS.md"),
-    ("the platform's hook", edit(file_path=REPO + "/.claude/settings.json", old_string="/.platform/guard hook", new_string="true"), ENTRIES + ".claude/settings.json"),
+    ("the platform's hook", edit(file_path=REPO + "/.claude/settings.json", old_string="/.agentize/guard hook", new_string="true"), ENTRIES + ".claude/settings.json"),
     ("other settings", edit(file_path=REPO + "/.claude/settings.json", old_string="{", new_string="{ \"model\": \"x\","), None),
-    ("a nested AGENTS.md", edit("Write", file_path=REPO + "/src/AGENTS.md", content="see .platform/coding.md"), None),
+    ("a nested AGENTS.md", edit("Write", file_path=REPO + "/src/AGENTS.md", content="see .agentize/coding.md"), None),
     ("several edits", edit("MultiEdit", file_path=REPO + "/AGENTS.md", edits=[{"old_string": "a"}, {"old_string": "platform:begin"}]), ENTRIES),
     ("an edit without a path", edit("Write", content="x"), None),
     ("Codex: the Onboarded line", edit("apply_patch", command=PATCH.format("AGENTS.md")), None),
     ("Codex: the platform's block", edit("apply_patch", command=PATCH.format("AGENTS.md").replace(" <!--", "-<!--")), ENTRIES),
-    ("Codex: another file's text", edit("apply_patch", command=PATCH.format("AGENTS.md").replace("*** End", "*** Update File: a.md\n-see .platform/x\n*** End")), None),
-    ("Codex: a file in .platform", edit("apply_patch", command="*** Begin Patch\n*** Delete File: .platform/guard\n*** End Patch"), FULL),
-    ("Codex: a move", edit("apply_patch", command="*** Begin Patch\n*** Update File: a\n*** Move to: .platform/a\n*** End Patch"), FULL),
+    ("Codex: another file's text", edit("apply_patch", command=PATCH.format("AGENTS.md").replace("*** End", "*** Update File: a.md\n-see .agentize/x\n*** End")), None),
+    ("Codex: a file in .agentize", edit("apply_patch", command="*** Begin Patch\n*** Delete File: .agentize/guard\n*** End Patch"), FULL),
+    ("Codex: a move", edit("apply_patch", command="*** Begin Patch\n*** Update File: a\n*** Move to: .agentize/a\n*** End Patch"), FULL),
     ("Codex: a new file", edit("apply_patch", command="*** Begin Patch\n*** Add File: db/migrations/004.sql\n+drop table x\n*** End Patch"), None),
 ):
     counts["edits"] = counts.get("edits", 0) + 1
@@ -126,7 +132,7 @@ for agent, request in REQUESTS.items():
         failures.append(f"{agent} allows: {good}")
     if (bad.returncode, bad.stderr, said) != want_bad:
         failures.append(f"{agent} blocks: {bad}")
-expect("Copilot: an edit", guard({"toolName": "edit", "cwd": REPO, "toolArgs": json.dumps({"path": ".platform/x"})}, "copilot"), FULL)
+expect("Copilot: an edit", guard({"toolName": "edit", "cwd": REPO, "toolArgs": json.dumps({"path": ".agentize/x"})}, "copilot"), FULL)
 
 # ---------------------------------------------------------------- the commands in the adapter files
 
@@ -167,9 +173,9 @@ for agent, file in {"claude": ".claude/settings.json", "codex": ".codex/hooks.js
         failures.append(f"{file} can't finish")
     # The other agents have a setting of their own for a hook that fails.
     if agent in ("codex", "gemini", "antigravity"):
-        os.rename(REPO + "/.platform/guard", REPO + "/.platform/gone")
+        os.rename(REPO + "/.agentize/guard", REPO + "/.agentize/gone")
         missing = run_adapter(action, REQUESTS[agent](GOOD), folder)
-        os.rename(REPO + "/.platform/gone", REPO + "/.platform/guard")
+        os.rename(REPO + "/.agentize/gone", REPO + "/.agentize/guard")
         if not (missing.returncode == 2 or '"deny"' in missing.stdout):
             failures.append(f"{file} without guard: {missing}")
 
@@ -180,21 +186,21 @@ for name, payload in (("broken JSON", '{"tool_name": '), ("no input", ""), ("a l
 for agent in ("claude", "cursor"):
     if guard(shell(GOOD), agent, env={"PATH": "/nowhere"}).returncode == 0:
         failures.append(f"without git and awk, {agent} is allowed")
-settings = pathlib.Path(REPO, "project/settings")
+settings = pathlib.Path(REPO, ".agentize/project/settings")
 before = settings.read_text() if settings.exists() else ""
 settings.parent.mkdir(exist_ok=True)
 settings.write_text("# x\ncolour: red\n")
-expect("a typo in the settings blocks commands", guard(shell(GOOD)), "project/settings line 2")
-expect("and other edits", guard(edit(file_path=REPO + "/src/app.js")), "project/settings line 2")
-expect("and an edit with another file", guard(edit("apply_patch", command="*** Update File: project/settings\n*** Update File: src/a")), "project/settings line 2")
-expect("but not its own correction", guard(edit(file_path=REPO + "/project/settings", old_string="colour: red", new_string="")), None)
-expect("also with a relative path", guard(edit("apply_patch", command="*** Update File: project/settings\n-colour: red")), None)
+expect("a typo in the settings blocks commands", guard(shell(GOOD)), ".agentize/project/settings line 2")
+expect("and other edits", guard(edit(file_path=REPO + "/src/app.js")), ".agentize/project/settings line 2")
+expect("and an edit with another file", guard(edit("apply_patch", command="*** Update File: .agentize/project/settings\n*** Update File: src/a")), ".agentize/project/settings line 2")
+expect("but not its own correction", guard(edit(file_path=REPO + "/.agentize/project/settings", old_string="colour: red", new_string="")), None)
+expect("also with a relative path", guard(edit("apply_patch", command="*** Update File: .agentize/project/settings\n-colour: red")), None)
 settings.write_text(before)
 
 # ---------------------------------------------------------------- other places
 
-expect("from a subfolder", guard(shell("echo x > ../.platform/a", cwd=REPO + "/src"), cwd=REPO + "/src"), FULL)
-expect("from outside, guard's own repo counts", guard(shell("echo x > .platform/a", cwd="/tmp"), cwd="/tmp"), None)
+expect("from a subfolder", guard(shell("echo x > ../.agentize/a", cwd=REPO + "/src"), cwd=REPO + "/src"), FULL)
+expect("from outside, guard's own repo counts", guard(shell("echo x > .agentize/a", cwd="/tmp"), cwd="/tmp"), None)
 os.symlink(REPO, WORK + "/link")
 expect("the repo's path through a link", guard(shell("rm -rf " + WORK + "/link/.git", cwd=WORK + "/link")), "the repo itself")
 expect("a linked worktree has its own branch", guard(shell("git commit -m x", cwd=WORK + "/linked"), cwd=WORK + "/linked"), None)

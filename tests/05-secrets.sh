@@ -49,8 +49,8 @@ section "A merge with conflicts from the main branch"
 ready merge
 echo work >>app.js; git commit -qam work
 git switch -q main
-echo main >>app.js; printf 'create table b\n' >db/migrations/002.sql; echo "x BAD" >late.js; echo x >.platform/update; echo "$(key)" >leak.js
-fill area "From main" >project/areas/main.md; .platform/bin/index >/dev/null
+echo main >>app.js; printf 'create table b\n' >db/migrations/002.sql; echo "x BAD" >late.js; echo x >.agentize/update; echo "$(key)" >leak.js
+fill area "From main" >.agentize/project/areas/main.md; .agentize/bin/index >/dev/null
 git add -A; git commit -qm main --no-verify; git switch -q work
 git merge main >/dev/null 2>&1 && fail "the merge should have conflicts"
 printf 'both\n' >app.js; git add -A; : >.git/linted

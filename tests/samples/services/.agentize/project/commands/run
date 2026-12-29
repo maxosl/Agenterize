@@ -1,0 +1,11 @@
+#!/bin/sh
+out="${PLATFORM_OUT:-$(git rev-parse --absolute-git-dir)/agentize}"
+project=platform-tests-$(pwd | cksum | cut -d ' ' -f 1)
+compose() { docker compose --progress quiet -p "$project" "$@"; }
+if [ "${1:-}" = stop ]; then compose down -t 1; rm -f "$out/run/services"; exit; fi
+compose up -d --build --wait || exit 1
+mkdir -p "$out/run"
+for name in $(compose config --services); do
+  port=$(docker port "$project-$name-1" 8000 2>/dev/null | sed -n '1s/.*://p')
+  printf '%s\t%s%s\n' "$name" "$project-$name-1" "${port:+	http://localhost:$port}"
+done >"$out/run/services"

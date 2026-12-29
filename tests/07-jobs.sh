@@ -32,7 +32,7 @@ halfway() {
   soon "$job" "the job is done once"
   sleep 1
   same "it was started twice" 2 "$(started "$job")"
-  same "nothing is left to undo" "" "$(ls .git/platform/faults)"
+  same "nothing is left to undo" "" "$(ls .git/agentize/faults)"
 }
 i=0; for SH in ${TEST_SHELLS:-dash "bash --posix" "busybox sh"}; do command -v "${SH%% *}" >/dev/null || continue; i=$((i + 1)); halfway $i; done
 SH=sh

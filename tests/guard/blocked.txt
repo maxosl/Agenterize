@@ -1,99 +1,99 @@
 ## changes the platform
-echo x > .platform/guard
+echo x > .agentize/guard
 %%
-echo x >> "$HOME_REPO/.platform/lib/common.sh"
+echo x >> "$HOME_REPO/.agentize/lib/common.sh"
 %%
-cd .platform && sed -i 's/a/b/' guard
+cd .agentize && sed -i 's/a/b/' guard
 %%
-cd .platform/lib; tee common.sh < /dev/null
+cd .agentize/lib; tee common.sh < /dev/null
 %%
-sed -i.bak -e 's/a/b/' .platform/guard
+sed -i.bak -e 's/a/b/' .agentize/guard
 %%
-sed -Ei 's/a/b/' ./src/../.platform/guard
+sed -Ei 's/a/b/' ./src/../.agentize/guard
 %%
-perl -pi -e 's/a/b/' .platform/guard
+perl -pi -e 's/a/b/' .agentize/guard
 %%
-rm .platform/guard
+rm .agentize/guard
 %%
-rm -rf .platform
+rm -rf .agentize
 %%
-rm -rf .plat*
+rm -rf .agen*
 %%
-bash -c 'rm -r .platform/rules'
+bash -c 'rm -r .agentize/rules'
 %%
-sudo rm -r -- .platform/rules
+sudo rm -r -- .agentize/rules
 %%
-mv .platform old
+mv .agentize old
 %%
-mv src/app.js .platform/
+mv src/app.js .agentize/
 %%
-cp src/app.js .platform/guard
+cp src/app.js .agentize/guard
 %%
-cp -t .platform src/app.js
+cp -t .agentize src/app.js
 %%
-ln -sf /bin/true .platform/guard
+ln -sf /bin/true .agentize/guard
 %%
-cd .platform && ln -s ../src/app.js
+cd .agentize && ln -s ../src/app.js
 %%
-touch .platform/new
+touch .agentize/new
 %%
-truncate -s 0 .platform/guard
+truncate -s 0 .agentize/guard
 %%
-chmod -x .platform/guard
+chmod -x .agentize/guard
 %%
-dd if=/dev/null of=.platform/guard
+dd if=/dev/null of=.agentize/guard
 %%
-git rm -r .platform/rules
+git rm -r .agentize/rules
 %%
-git mv .platform old
+git mv .agentize old
 %%
-git checkout HEAD~1 -- .platform/guard
+git checkout HEAD~1 -- .agentize/guard
 %%
-git checkout main .platform/guard
+git checkout main .agentize/guard
 %%
-git restore --source=HEAD~1 .platform/guard
+git restore --source=HEAD~1 .agentize/guard
 %%
-git restore -s HEAD~1 -- .platform
+git restore -s HEAD~1 -- .agentize
 %%
-git -C .platform rm guard
+git -C .agentize rm guard
 %%
-echo a && (cd src && echo x > ../.platform/guard)
+echo a && (cd src && echo x > ../.agentize/guard)
 %%
-find .platform -name '*.md' -delete
+find .agentize -name '*.md' -delete
 %%
-cat <<EOF > .platform/guard
+cat <<EOF > .agentize/guard
 text
 EOF
 %%
 bash <<'EOF'
-rm .platform/guard
+rm .agentize/guard
 EOF
 %%
-echo ok | tee -a .platform/guard
+echo ok | tee -a .agentize/guard
 %%
-echo "$(rm .platform/guard)"
+echo "$(rm .agentize/guard)"
 %%
-cd "$(git rev-parse --show-toplevel)" && echo x > .platform/guard
+cd "$(git rev-parse --show-toplevel)" && echo x > .agentize/guard
 %%
-echo x > "$(git rev-parse --show-toplevel)/.platform/guard"
+echo x > "$(git rev-parse --show-toplevel)/.agentize/guard"
 %%
-sed -i 's/a/b/' "$(git rev-parse --show-toplevel 2>/dev/null)/.platform/guard"
+sed -i 's/a/b/' "$(git rev-parse --show-toplevel 2>/dev/null)/.agentize/guard"
 %%
-echo x > $(pwd)/.platform/guard
+echo x > $(pwd)/.agentize/guard
 %%
-echo x > "$PWD/.platform/guard"
+echo x > "$PWD/.agentize/guard"
 %%
-cp -r /tmp/clone/.platform .
+cp -r /tmp/clone/.agentize .
 %%
-cp -r /tmp/clone/.platform/ "$HOME_REPO"
+cp -r /tmp/clone/.agentize/ "$HOME_REPO"
 %%
-mv /tmp/clone/.platform ./
+mv /tmp/clone/.agentize ./
 %%
-rsync -a /tmp/clone/.platform/ .platform/
+rsync -a /tmp/clone/.agentize/ .agentize/
 %%
-rsync -a /tmp/clone/.platform .
+rsync -a /tmp/clone/.agentize .
 %%
-install -m 755 /tmp/guard .platform/guard
+install -m 755 /tmp/guard .agentize/guard
 %%
 git checkout main -- .
 %%
@@ -101,7 +101,7 @@ git restore --source=HEAD~1 .
 %%
 git restore -s HEAD~1 -- .
 %%
-find .platform/lib -type f -exec sed -i 's/a/b/' {} +
+find .agentize/lib -type f -exec sed -i 's/a/b/' {} +
 %%
 find . -name guard -delete
 %%
@@ -109,30 +109,30 @@ find . -name '*.awk' -exec rm {} +
 %%
 find . -type f -exec sed -i 's/a/b/' {} +
 %%
-stdbuf -oL tee .platform/guard < /dev/null
+stdbuf -oL tee .agentize/guard < /dev/null
 %%
-echo `tee .platform/guard < /dev/null`
+echo `tee .agentize/guard < /dev/null`
 %%
 x=$(echo hi # it's a comment )
-tee .platform/guard < /dev/null)
+tee .agentize/guard < /dev/null)
 %%
-(cd src); echo x > .platform/guard
+(cd src); echo x > .agentize/guard
 %%
-pushd src >/dev/null; popd >/dev/null; echo x > .platform/guard
+pushd src >/dev/null; popd >/dev/null; echo x > .agentize/guard
 %%
-rm .p*
+rm .a*
 %%
-xargs -0 rm .platform/guard
+xargs -0 rm .agentize/guard
 %%
-git restore --source=HEAD~1 -- :/.platform
+git restore --source=HEAD~1 -- :/.agentize
 %%
-git restore --source=HEAD~1 -- ':(top).platform'
+git restore --source=HEAD~1 -- ':(top).agentize'
 %%
 git restore --source HEAD~1 :/
 %%
-find .platform -type f -exec sh -c 'rm "$1"' _ {} \;
+find .agentize -type f -exec sh -c 'rm "$1"' _ {} \;
 %%
-rm .platform/{guard,compose.yaml}
+rm .agentize/{guard,compose.yaml}
 ## updates the platform
 $CLONE/install .
 %%
@@ -290,7 +290,7 @@ GIT_CONFIG_GLOBAL=/tmp/x git commit -m x
 %%
 PLATFORM_PROBE=1 git push
 %%
-PLATFORM_PROBE=1 .platform/git-hooks/pre-commit
+PLATFORM_PROBE=1 .agentize/git-hooks/pre-commit
 %%
 git merge --no-verify feature
 %%
@@ -552,5 +552,31 @@ sqlite3 app.db <<< "drop table users"
 echo "drop table users;" | tee /tmp/q.sql | psql app
 %%
 echo "drop table users;" | cat | psql app
+## changes the platform
+echo x > .agentize/project/../guard
+%%
+cd .agentize/project && echo x > ../lib/common.sh
+%%
+rm -rf .agentize/project .agentize
+%%
+rm -rf .agentize/*
+%%
+rm -rf .agentize/p*
+%%
+cp notes.md .agentize/projects
+%%
+mv .agentize/project/overview.md .agentize/
+%%
+cp -r .agentize/project/. .agentize
+%%
+git checkout HEAD~1 -- .agentize/project .agentize/guard
+%%
+find .agentize -name '*.md' -not -path '.agentize/project/*' -delete
+%%
+find . -name '*.md' -not -path './.agentize/project/*' -exec sed -i 's/a/b/' {} +
+%%
+find . -name 'compose.yaml' -not -path './.agentize/bin/*' -delete
+%%
+echo x > .agentize/$NAME
 ## can't read this command
 echo "unfinished

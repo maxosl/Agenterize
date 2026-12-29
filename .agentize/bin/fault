@@ -1,0 +1,363 @@
+#!/bin/sh
+# Makes a service, worker or dependency that `run` started fail for a while, then restores it.
+#
+#   fault unreachable <name> --for <seconds>
+#   fault frozen      <name> --for <seconds>
+#   fault killed      <name> --for <seconds> [--when-log <text>] [--hold <name>]... [--within <seconds>]
+#   fault restore
+#
+#   unreachable  nothing can connect to it, and other containers can't resolve its name
+#   frozen       it accepts connections and never answers
+#   killed       it stops abruptly, and starts again after the given time. With --when-log, that
+#                happens when its log shows the text, which it has to do within 60 seconds or
+#                the time in --within. --hold freezes a dependency until then, so that the work
+#                can't finish. It must not be the one that delivers the work
+#   restore      undoes what an interrupted test left behind
+#
+#   <name> is one that .agentize/project/commands/run lists. It prints `waiting` (only with --when-log),
+#   `in effect` and `restored`, each as it happens. Start it in the background and wait for the
+#   line you need. After `restored`, read the service's address again, because its port can change.
+#   To end it early, send it TERM. It then restores everything first.
+
+PLATFORM=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P) || exit 2
+. "$PLATFORM/lib/common.sh" || exit 2
+usage() {
+  [ -z "${1:-}" ] || printf 'fault: %s\n\n' "$1" >&2
+  sed -n 's/^#   //p' "$0" >&2
+  exit 2
+}
+
+# ---------------------------------------------------------------- the call
+
+kind=${1:-}
+case $kind in
+  restore) [ $# -eq 1 ] || usage ;;
+  unreachable | frozen | killed) [ $# -ge 2 ] || usage; target=$2; shift 2 ;;
+  *) usage ;;
+esac
+seconds= text= within= holds=
+if [ "$kind" != restore ]; then
+  while [ $# -gt 0 ]; do
+    [ $# -ge 2 ] || usage "$1 needs a value"
+    case $1 in
+      --for) seconds=$2 ;;
+      --when-log)
+        text=$2
+        case $text in '' | *"$NL"*) usage "--when-log needs a text of one line" ;; esac ;;
+      --hold) holds="$holds$2$NL" ;;
+      --within)
+        within=$2
+        case $within in '' | 0* | *[!0-9]* | ?????*) usage "--within has to be a number of seconds" ;; esac ;;
+      *) usage "unknown option $1" ;;
+    esac
+    shift 2
+  done
+  case $seconds in
+    '') usage "--for is required" ;;
+    0* | *[!0-9]* | ????*) usage "--for has to be between 1 and 600 seconds" ;;
+  esac
+  [ "$seconds" -le 600 ] || usage "--for has to be between 1 and 600 seconds"
+  if [ -z "$text" ] && [ -n "$within$holds" ]; then usage "--hold and --within need --when-log"; fi
+  if [ "$kind" != killed ] && [ -n "$text" ]; then usage "--when-log only works with killed"; fi
+fi
+
+# A test can run without .git/, and then PLATFORM_OUT says where the results are.
+start_at() {
+  TOOL=fault
+  REPO_ROOT=$(cd "$PLATFORM/.." && pwd -P)
+  if [ -n "${PLATFORM_OUT:-}" ]; then
+    case $PLATFORM_OUT in /*) ;; *) PLATFORM_OUT=$(pwd)/$PLATFORM_OUT ;; esac
+    use_state "$PLATFORM_OUT"
+  else
+    forget_git_env
+    start fault
+  fi
+}
+start_at
+services=$STATE/run/services
+faults=$STATE/faults
+mkdir -p "$faults" || broke "can't write to $faults"
+docker version >/dev/null 2>&1 || broke "Docker can't be reached from here" "Run this where the docker command works"
+
+# ---------------------------------------------------------------- the containers
+
+# container_of <name>: the container's name, if `run` lists it.
+container_of() {
+  local container
+  [ -f "$services" ] || broke "nothing is running" "Start it with .agentize/project/commands/run"
+  container=$(NAME=$1 cawk -F '\t' '$1 == ENVIRON["NAME"] { print $2; exit }' "$services")
+  [ -n "$container" ] || broke "$1 isn't in $services. Valid names: $(cut -f 1 "$services" | tr '\n' ' ')"
+  # Other characters would need care in lists and file names.
+  case $1 in
+    [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) broke "the name \"$1\" can't be used" "Let .agentize/project/commands/run use only letters, digits, dots, dashes and underscores in names" ;;
+  esac
+  free "$1" "$container"
+  [ "$(docker inspect --type container --format '{{.State.Running}} {{.State.Paused}}' "$container" 2>/dev/null)" = "true false" ] ||
+    broke "$1 (container $container) isn't running normally" "Run .agentize/project/commands/run, or .agentize/bin/fault restore"
+  printf '%s\n' "$container"
+}
+
+# free <name> <container>: stops if the container already has a failure.
+free() {
+  local file
+  for file in "$faults"/*; do
+    if [ -f "$file" ] && grep -qxF -e "container $2" "$file"; then
+      broke "$1 already has a failure in effect" "Wait until it is restored, or run .agentize/bin/fault restore"
+    fi
+  done
+}
+
+# networks_of <container>: name, fixed addresses and aliases of each network.
+networks_of() {
+  docker inspect --type container --format '{{range $name, $net := .NetworkSettings.Networks}}{{$name}}|{{with $net.IPAMConfig}}{{with .IPv4Address}}{{.}}{{end}}{{end}}|{{with $net.IPAMConfig}}{{with .IPv6Address}}{{.}}{{end}}{{end}}|{{range $net.Aliases}}{{.}} {{end}}
+{{end}}' "$1" | sed '/^$/d; s/invalid IP//g'
+}
+
+# look_at <container> <format>: docker inspect. Returns 3 if there is no such container, and 1 if
+# Docker can't tell.
+look_at() {
+  docker inspect --type container --format "$2" "$1" 2>"$SCRATCH/docker" && return 0
+  if grep -qi 'no such' "$SCRATCH/docker"; then return 3; fi
+  cat "$SCRATCH/docker" >>"$TOOL_LOG"
+  return 1
+}
+
+# ports_of <container>: "<port in the container>@<address outside> <port outside>" lines. If
+# the same one is published twice, they are numbered.
+ports_of() {
+  docker port "$1" 2>/dev/null | cawk '{ port = host = $NF; sub(/^.*:/, "", port); sub(/:[0-9]*$/, "", host)
+    key = $1 "@" host; print key "#" ++count[key], port }'
+}
+
+# begin <kind> <name> <container>: writes down how to undo the failure, before it starts.
+begin() {
+  local file=$faults/$2
+  mkdir -p "$(dirname "$file")"
+  {
+    echo "pid $$"
+    echo "kind $1"
+    echo "container $3"
+    ports_of "$3" | sed 's/^/port /'
+    if [ "$1" = unreachable ]; then networks_of "$3" | sed 's/^/network /'; fi
+  } >"$SCRATCH/fault"
+  free "$2" "$3"
+  (set -C; cat "$SCRATCH/fault" >"$file") 2>/dev/null ||
+    broke "$2 already has a failure in effect" "Wait until it is restored, or run .agentize/bin/fault restore"
+  mine="$mine$2$NL"
+}
+
+# bring_back <fault file>: undoes the failure. Returns the same as look_at.
+bring_back() {
+  local container state line net ip ip6 aliases
+  container=$(sed -n 's/^container //p' "$1")
+  state=$(look_at "$container" '{{.State.Paused}}') || return
+  case $(sed -n 's/^kind //p' "$1") in
+    frozen) [ "$state" != true ] || docker unpause "$container" >/dev/null 2>"$SCRATCH/docker" ;;
+    killed) docker start "$container" >/dev/null 2>"$SCRATCH/docker" ;;
+    unreachable)
+      sed -n 's/^network //p' "$1" >"$SCRATCH/networks"
+      while IFS='|' read -r net ip ip6 aliases; do
+        if networks_of "$container" | cut -d '|' -f 1 | grep -qxF -e "$net"; then continue; fi
+        set --
+        [ -z "$ip" ] || set -- "$@" --ip "$ip"
+        [ -z "$ip6" ] || set -- "$@" --ip6 "$ip6"
+        for line in $aliases; do set -- "$@" --alias "$line"; done
+        docker network connect "$@" "$net" "$container" 2>"$SCRATCH/docker" </dev/null || return 1
+      done <"$SCRATCH/networks" ;;
+  esac || { cat "$SCRATCH/docker" >>"$TOOL_LOG"; return 1; }
+}
+
+# end_failure <name>: undoes it at once. Docker gets a few tries.
+end_failure() {
+  local tries=0 status
+  while :; do
+    bring_back "$faults/$1"
+    status=$?
+    # If the container is gone, settle says so.
+    case $status in 0 | 3) return 0 ;; esac
+    tries=$((tries + 1))
+    [ "$tries" -lt 4 ] || break
+    sleep 1
+  done
+  echo "fault: $1 can't be restored: $(tail -n 1 "$SCRATCH/docker"). Solve that, then run .agentize/bin/fault restore" >&2
+  return 1
+}
+
+# settle <name>: waits until the container works again, corrects its address if the port
+# changed, and forgets the failure. Returns 3 if the container is gone.
+settle() {
+  local file=$faults/$1 container until state status ports
+  container=$(sed -n 's/^container //p' "$file")
+  until=$(($(date +%s) + 60))
+  while :; do
+    state=$(look_at "$container" '{{.State.Running}} {{.State.Paused}} {{if .State.Health}}{{.State.Health.Status}}{{else}}healthy{{end}}')
+    status=$?
+    if [ "$status" = 3 ]; then
+      echo "fault: the container of $1, $container, is gone, so it can't be restored" >&2
+      rm -f "$file"
+      return 3
+    fi
+    case $state in
+      "true false healthy")
+        ports=$(ports_of "$container")
+        # Docker can need a moment to publish the ports again.
+        [ "$(sed -n 's/^port //p' "$file" | wc -l)" -gt "$(printf '%s' "$ports" | grep -c .)" ] || break ;;
+      "true false"*) ;;
+      # An interrupted docker command can still take effect after its failure was undone.
+      *) [ "$status" != 0 ] || bring_back "$file" ;;
+    esac
+    if [ "$(date +%s)" -ge "$until" ]; then
+      echo "fault: $1 didn't become ready again within 60 seconds (running, paused, health: $state). See docker logs $container" >&2
+      return 1
+    fi
+    sleep 0.2
+  done
+  new_address "$container" "$ports" "$file"
+  rm -f "$file"
+}
+
+# new_address <container> <ports> <file>: replaces changed ports in the container's lines.
+new_address() {
+  local tries=0
+  [ -f "$services" ] || return 0
+  sed -n 's/^port //p' "$3" >"$SCRATCH/old-ports"
+  printf '%s\n' "$2" >"$SCRATCH/new-ports"
+  # Two failures can end at the same time.
+  while ! mkdir "$STATE/run/lock" 2>/dev/null; do
+    sleep 0.1
+    tries=$((tries + 1))
+    [ "$tries" -lt 50 ] || break
+  done
+  CONTAINER=$1 OLD=$SCRATCH/old-ports NEW=$SCRATCH/new-ports cawk '
+    BEGIN { FS = OFS = "\t"
+      while ((getline line <ENVIRON["OLD"]) > 0) { split(line, p, " "); old[p[1]] = p[2] }
+      while ((getline line <ENVIRON["NEW"]) > 0) { split(line, p, " "); if (p[1] in old) becomes[old[p[1]]] = p[2] } }
+    $2 == ENVIRON["CONTAINER"] && NF >= 3 {
+      rest = $3; out = ""
+      while (match(rest, /:[0-9]+/)) {
+        port = substr(rest, RSTART + 1, RLENGTH - 1)
+        out = out substr(rest, 1, RSTART) (port in becomes ? becomes[port] : port); rest = substr(rest, RSTART + RLENGTH) }
+      $3 = out rest }
+    { print }' "$services" >"$services.$$" && mv "$services.$$" "$services"
+  rmdir "$STATE/run/lock" 2>/dev/null
+}
+
+# undo_all: undoes every failure this run started, then waits for the containers. Nothing may
+# interrupt that, or a container could stay broken.
+undo_all() {
+  local name result=0
+  trap '' HUP INT TERM PIPE
+  # Dependencies were frozen last, and come back first.
+  for name in $(printf '%s' "$mine" | cawk '{ line[NR] = $0 } END { for (i = NR; i; i--) print line[i] }'); do
+    if [ -f "$faults/$name" ]; then end_failure "$name" || result=1; fi
+  done
+  for name in $mine; do
+    if [ -f "$faults/$name" ]; then settle "$name" || result=1; fi
+  done
+  mine=
+  return $result
+}
+# On every exit, also an interrupt.
+undo() {
+  [ -n "$mine" ] || return 0
+  echo "fault: restoring everything first" >&2
+  undo_all
+}
+mine=
+
+say() { printf '%s\n' "$1"; printf '%s %s\n' "$(date '+%H:%M:%S')" "$1" >>"$TOOL_LOG"; }
+# pause_for <seconds>: a sleep that an interrupt ends.
+pause_for() { sleep "$1" & CHILD=$!; wait "$CHILD"; CHILD=; }
+
+# ---------------------------------------------------------------- restore
+
+if [ "$kind" = restore ]; then
+  found=0 result=0
+  for file in "$faults"/*; do
+    [ -f "$file" ] || continue
+    found=1
+    name=$(basename "$file")
+    if fault_running "$file"; then
+      echo "$name: the fault that caused this is still running, and will restore it"
+      continue
+    fi
+    end_failure "$name" || { result=1; continue; }
+    settle "$name"
+    case $? in
+      0) echo "$name: restored" ;;
+      # There is nothing left to do for a container that is gone.
+      3) ;;
+      *) result=1 ;;
+    esac
+  done
+  [ "$found" = 1 ] || echo "Nothing to restore"
+  if [ "$result" = 0 ]; then check pass restore "" "" ""; else check fail restore "$faults" "a container didn't come back" "Run .agentize/project/commands/run again"; fi
+  write_json fault "$(outcome)"
+  exit "$result"
+fi
+
+# ---------------------------------------------------------------- cause the failure
+
+container=$(container_of "$target") || exit 2
+if [ "$kind" = unreachable ]; then
+  case $(docker inspect --type container --format '{{.HostConfig.NetworkMode}}' "$container") in
+    host | container:* | none) broke "$target uses the network of the host or of another container, or none, so it can't be made unreachable" ;;
+  esac
+  [ -n "$(networks_of "$container")" ] || broke "$target has no network, so it can't be made unreachable"
+fi
+if [ "$kind" = killed ] && [ "$(look_at "$container" '{{.HostConfig.AutoRemove}}')" != false ]; then
+  broke "Docker deletes the container of $target when it stops, so it can't be started again" "Let .agentize/project/commands/run start it without --rm"
+fi
+if [ -n "$text" ]; then
+  docker logs --tail 1 "$container" >/dev/null 2>"$SCRATCH/logs" ||
+    broke "the log of $target can't be read: $(tail -n 1 "$SCRATCH/logs")" "Use a logging driver that docker logs can read, such as json-file or local"
+  for name in $holds; do
+    [ "$name" != "$target" ] || broke "--hold can't name $target itself"
+    container_of "$name" >/dev/null || exit 2
+  done
+fi
+
+begin "$kind" "$target" "$container"
+case $kind in
+  unreachable)
+    networks_of "$container" | cut -d '|' -f 1 >"$SCRATCH/cut"
+    while IFS= read -r net; do
+      docker network disconnect -f "$net" "$container" </dev/null || broke "can't disconnect $target from $net"
+    done <"$SCRATCH/cut" ;;
+  frozen) docker pause "$container" >/dev/null || broke "can't freeze $target" ;;
+  killed)
+    if [ -n "$text" ]; then
+      for name in $holds; do
+        held=$(container_of "$name") || exit 2
+        begin frozen "$name" "$held"
+        docker pause "$held" >/dev/null || broke "can't freeze $name"
+      done
+      # Docker's own clock, because Docker Desktop runs in a virtual machine.
+      since=$(docker info --format '{{.SystemTime}}') && [ -n "$since" ] || broke "Docker doesn't tell its time"
+      say waiting
+      until=$(($(date +%s) + ${within:-60}))
+      while ! docker logs --since "$since" "$container" 2>&1 | grep -qF -e "$text"; do
+        if [ "$(date +%s)" -ge "$until" ]; then
+          echo "fault: \"$text\" didn't appear in the log of $target within ${within:-60} seconds. Everything is being restored" >&2
+          undo_all
+          check fail "$kind" "$target" "the text didn't appear in the log" "Trigger the work after the line \`waiting\`, and check the text"
+          write_json fault fail
+          exit 1
+        fi
+        sleep 0.2
+      done
+    fi
+    docker kill "$container" >/dev/null || broke "can't kill $target"
+    for name in $holds; do end_failure "$name"; done ;;
+esac
+say "in effect"
+pause_for "$seconds"
+if undo_all; then
+  say restored
+  check pass "$kind" "$target" "restored after $seconds seconds" ""
+  write_json fault pass
+  exit 0
+fi
+check fail "$kind" "$target" "it didn't become ready again" "See .agentize/project/commands/run, and docker logs $container"
+write_json fault fail
+exit 1

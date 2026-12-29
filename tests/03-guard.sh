@@ -20,7 +20,7 @@ git -C "$R" remote add origin "$WORK/origin.git" && git -C "$R" fetch -q origin
 git -C "$R" branch -q --track feature main 2>/dev/null
 git -C "$R" worktree add -q "$WORK/linked" -b linked
 # The platform's own repository, from which install could run again.
-mkdir "$WORK/clone" && add_platform "$WORK/clone" && mkdir -p "$WORK/clone/.platform/bin" && : >"$WORK/clone/install"
+mkdir "$WORK/clone" && add_platform "$WORK/clone" && mkdir -p "$WORK/clone/.agentize/bin" && : >"$WORK/clone/install"
 
 python3 tests/guard/check.py "$R" "$WORK/clone" "$WORK" || FAILED=1
 PASSED=1

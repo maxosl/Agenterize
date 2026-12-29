@@ -1,0 +1,9 @@
+# Not for project/, which has its own.
+/* text eol=lf
+/adapters/** text eol=lf
+/bin/** text eol=lf
+/container/** text eol=lf
+/git-hooks/** text eol=lf
+/lib/** text eol=lf
+/rules/** text eol=lf
+/templates/** text eol=lf

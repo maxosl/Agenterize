@@ -6,18 +6,18 @@
 for kind in unreachable frozen killed; do
   section "An interrupt while $kind"
   # As its own process, so that the signal reaches fault itself.
-  .platform/bin/fault $kind web --for 60 >"$WORK/out" 2>&1 & FAULT=$!
+  .agentize/bin/fault $kind web --for 60 >"$WORK/out" 2>&1 & FAULT=$!
   wait_for "in effect" || continue
   start=$(date +%s); kill -TERM $FAULT; ended "it stops" 143
   [ $(($(date +%s) - start)) -lt 20 ] && pass "at once" || fail "at once"
   port_is_right web
   same "web works" ok "$(from_host web)"
-  .platform/bin/fault $kind web --for 60 >"$WORK/out" 2>&1 & FAULT=$!
+  .agentize/bin/fault $kind web --for 60 >"$WORK/out" 2>&1 & FAULT=$!
   wait_for "in effect" || continue
   has "while it runs, restore leaves it alone" "$(fault restore)" "is still running, and will restore it"
   kill -KILL $FAULT; wait $FAULT 2>/dev/null
   lacks "after a crash web stays broken" "$(from_host web)" ok
-  has "doctor says so" "$(.platform/bin/doctor)" "still in effect on web. Restore it with: .platform/bin/fault restore"
+  has "doctor says so" "$(.agentize/bin/doctor)" "still in effect on web. Restore it with: .agentize/bin/fault restore"
   exits "restore" 0 fault restore
   has "says what it did" "$OUT" "web: restored"
   port_is_right web
@@ -27,7 +27,7 @@ exits "nothing to restore" 0 fault restore
 has "is said" "$OUT" "Nothing to restore"
 
 section "An interrupt while waiting"
-.platform/bin/fault killed worker --hold db --when-log never --for 1 >"$WORK/out" 2>&1 & FAULT=$!
+.agentize/bin/fault killed worker --hold db --when-log never --for 1 >"$WORK/out" 2>&1 & FAULT=$!
 wait_for waiting; sleep 7
 kill -0 $FAULT 2>/dev/null && pass "it waits longer than a few seconds" || fail "it waits longer than a few seconds" "$(cat "$WORK/out")"
 kill -INT $FAULT 2>/dev/null; sleep 1; kill -TERM $FAULT 2>/dev/null; wait $FAULT 2>/dev/null
@@ -60,15 +60,15 @@ exits "a container that is stopped" 2 fault frozen rpc --for 1
 docker start "$(container rpc)" >/dev/null
 
 section "Without .git"
-mkdir "$WORK/bare"; cp -R .platform "$WORK/bare/"; cp -R .git/platform "$WORK/bare/out"; rm -rf "$WORK/bare/out/faults"
-elsewhere() { (cd "$WORK/bare" && PLATFORM_OUT=$1 .platform/bin/fault killed web --for 1 2>&1); }
+mkdir "$WORK/bare"; cp -R .agentize "$WORK/bare/"; cp -R .git/agentize "$WORK/bare/out"; rm -rf "$WORK/bare/out/faults"
+elsewhere() { (cd "$WORK/bare" && PLATFORM_OUT=$1 .agentize/bin/fault killed web --for 1 2>&1); }
 exits "PLATFORM_OUT says where the services are" 0 elsewhere "$WORK/bare/out"
 same "its file gets the new port" "$(docker port "$(container web)" 8000 | sed -n '1s/.*://p')" "$(awk '$1 == "web" { print $3 }' "$WORK/bare/out/run/services" | sed 's/.*://')"
 exits "also as a relative path" 0 elsewhere out
 rm $SERVICES
 exits "without services" 2 fault frozen web --for 1
-has "says to start them" "$OUT" "project/commands/run"
+has "says to start them" "$OUT" ".agentize/project/commands/run"
 printf 'web\t%s\n' gone >$SERVICES
 exits "a container that is gone" 2 fault frozen web --for 1
-project/commands/run
+.agentize/project/commands/run
 done_testing

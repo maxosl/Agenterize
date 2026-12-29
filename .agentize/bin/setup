@@ -1,0 +1,110 @@
+#!/bin/sh
+# Makes this clone ready: checks the machine, builds the platform's container, connects the
+# git hooks and runs .agentize/project/commands/setup. Running it again changes nothing.
+
+PLATFORM=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd -P) || exit 2
+. "$PLATFORM/lib/common.sh" || exit 2
+[ $# -eq 0 ] || { echo "usage: setup" >&2; exit 2; }
+
+forget_git_env
+need_git
+start setup
+
+if ! check_machine; then
+  report setup
+  exit 1
+fi
+
+if tools_image_exists; then
+  check pass container "" "the image is there" ""
+else
+  echo "Building the platform's container..."
+  if tools_compose build >"$SCRATCH/build" 2>&1 && tools_image_exists; then
+    check pass container "" "built" ""
+  else
+    tail -n 20 "$SCRATCH/build"
+    check fail container "$PLATFORM/container/Dockerfile" "the image couldn't be built" \
+      "See $TOOL_LOG. It needs the internet. Then run .agentize/bin/setup again"
+  fi
+  cat "$SCRATCH/build" >>"$TOOL_LOG"
+fi
+
+# ---------------------------------------------------------------- git hooks
+
+# hook_text <name>: the hook that calls the platform's.
+hook_text() {
+  cat <<END
+#!/bin/sh
+# platform hook
+hook="\$(git rev-parse --show-toplevel 2>/dev/null)/.agentize/git-hooks/$1"
+[ ! -x "\$hook" ] || exec "\$hook" "\$@"
+# A branch without the platform is fine, but not one whose files are missing here.
+git cat-file -e HEAD:.agentize/guard 2>/dev/null || exit 0
+echo "$1: .agentize/ isn't here, so nothing was checked. Run git in the repo's folder, or restore .agentize/ with git" >&2
+exit 1
+END
+}
+
+# own_hooks: succeeds if the repo has hooks that aren't the platform's.
+own_hooks() {
+  local file
+  if git config --get core.hooksPath >/dev/null || git config --get-regexp '^hook\.' >/dev/null; then return 0; fi
+  for file in "$hooks"/* "$hooks"/.[!.]*; do
+    case $file in *.sample) continue ;; esac
+    if [ -L "$file" ]; then return 0; fi
+    if [ -f "$file" ] && ! grep -q '^# platform hook$' "$file"; then return 0; fi
+  done
+  return 1
+}
+
+hooks=$(git rev-parse --path-format=absolute --git-path hooks)
+own=0
+if own_hooks; then
+  own=1
+  echo "This repo has its own git hooks. .agentize/project/commands/setup has to connect the platform's."
+else
+  mkdir -p "$hooks"
+  for name in pre-commit pre-push; do
+    hook_text "$name" >"$SCRATCH/hook"
+    if ! cmp -s "$SCRATCH/hook" "$hooks/$name" || [ ! -x "$hooks/$name" ]; then
+      if [ -f "$hooks/$name" ] && ! cmp -s "$SCRATCH/hook" "$hooks/$name"; then
+        mkdir -p "$STATE/replaced" && cp "$hooks/$name" "$STATE/replaced/$name"
+        echo "The platform's $name hook was replaced. The previous one is $STATE/replaced/$name"
+      fi
+      cat "$SCRATCH/hook" >"$hooks/$name" && chmod +x "$hooks/$name" ||
+        check fail "git hooks" "$hooks/$name" "the hook can't be written" "Make the folder writable, and run .agentize/bin/setup again"
+    fi
+  done
+fi
+
+# ---------------------------------------------------------------- the project's own setup
+
+echo "Running .agentize/project/commands/setup..."
+project_command setup
+status=$?
+filled=1
+case $status in
+  0) check pass "project setup" "" "" "" ;;
+  78) filled=0; check unchecked "project setup" .agentize/project/commands/setup "it isn't filled in yet" "" ;;
+  69) filled=0; check unchecked "project setup" .agentize/project/commands/setup.md "it is unavailable in this repo" "" ;;
+  *)
+    tail -n 40 "$SCRATCH/output"
+    check fail "project setup" .agentize/project/commands/setup "it failed with exit code $status" \
+      "Fix what it printed above. The full output is in $TOOL_LOG" ;;
+esac
+
+# ---------------------------------------------------------------- do the hooks run?
+
+probe_hooks
+for name in pre-commit pre-push; do
+  if hook_active "$name"; then
+    check pass "$name hook" "" "active" ""
+  elif [ "$filled$own" = 01 ]; then
+    check unchecked "$name hook" "" "not active. This repo has its own git hooks, and .agentize/project/commands/setup has to connect the platform's" ""
+  else
+    check fail "$name hook" "" "not active" "$HOOKS_FIX"
+  fi
+done
+
+report setup
+exit $?

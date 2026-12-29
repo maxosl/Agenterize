@@ -9,8 +9,8 @@ mkdir "$WORK/stub"
 # stub <lines>: runs these lines before the real command.
 stub() { printf '#!/bin/sh\nW="%s"\n%s\nexec "%s" "$@"\n' "$WORK" "$1" "$real" >"$WORK/stub/docker"; chmod +x "$WORK/stub/docker"; }
 no_stub() { rm -f "$WORK"/stub/* "$WORK/down"; }
-with() { (PATH=$WORK/stub:$PATH; export PATH; exec .platform/bin/fault "$@") 2>&1; }
-start() { PATH=$WORK/stub:$PATH .platform/bin/fault "$@" >"$WORK/out" 2>&1 & FAULT=$!; }
+with() { (PATH=$WORK/stub:$PATH; export PATH; exec .agentize/bin/fault "$@") 2>&1; }
+start() { PATH=$WORK/stub:$PATH .agentize/bin/fault "$@" >"$WORK/out" 2>&1 & FAULT=$!; }
 running() { docker inspect --format '{{.State.Running}} {{.State.Paused}}' "$1"; }
 
 section "Docker stops answering while a failure is in effect"
@@ -21,7 +21,7 @@ for kind in frozen killed unreachable; do
   lacks "$kind: it doesn't say restored" "$(grep -x restored "$WORK/out")" restored
   has "$kind: it says why" "$(cat "$WORK/out")" "Cannot connect to the Docker daemon"
   exits "$kind: nor can restore do it" 2 with restore
-  has "$kind: how to undo it is kept" "$(ls .git/platform/faults)" web
+  has "$kind: how to undo it is kept" "$(ls .git/agentize/faults)" web
   no_stub
   exits "$kind: later restore works" 0 fault restore
   same "$kind: web works" ok "$(from_host web)"
@@ -34,7 +34,7 @@ start killed web --for 1; wait_for "in effect"; sleep 2; kill -TERM $FAULT; slee
 ended "it finishes first" 0
 same "web works" ok "$(from_host web)"
 port_is_right web
-same "nothing is left to undo" "" "$(ls .git/platform/faults)"
+same "nothing is left to undo" "" "$(ls .git/agentize/faults)"
 stub 'case $1 in unpause) sleep 1 ;; esac'
 start killed worker --hold db --hold queue --hold rpc --when-log never --within 2 --for 1
 wait_for "fault: \"never\" didn't appear in the log of worker within 2 seconds. Everything is being restored"; kill -TERM $FAULT; sleep 1; kill -TERM $FAULT
@@ -50,7 +50,7 @@ background frozen extra --for 2; wait_for "in effect"; docker rm -f "$extra" >/d
 ended "it isn't restored" 1
 same "and it doesn't say so" "in effect" "$(grep -v '^fault: ' "$WORK/out")"
 has "but what happened" "$(cat "$WORK/out")" "is gone, so it can't be restored"
-same "nothing is left to undo" "" "$(ls .git/platform/faults)"
+same "nothing is left to undo" "" "$(ls .git/agentize/faults)"
 docker run -d --rm --name "$extra" "$image" idle >/dev/null
 exits "a container that Docker deletes when it stops" 2 fault killed extra --for 1
 has "is refused" "$OUT" "Docker deletes the container of extra when it stops"
@@ -83,7 +83,7 @@ restored"
 exits "restore can't do it either" 1 with restore
 no_stub
 exits "until it works" 0 fault restore
-printf 'pid %s\nkind frozen\ncontainer %s\n' "$$" "$(container web)" >.git/platform/faults/web; docker pause "$(container web)" >/dev/null
+printf 'pid %s\nkind frozen\ncontainer %s\n' "$$" "$(container web)" >.git/agentize/faults/web; docker pause "$(container web)" >/dev/null
 exits "a process number that another program has now" 0 fault restore
 same "web works" ok "$(from_host web)"
 done_testing

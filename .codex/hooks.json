@@ -4,14 +4,14 @@
       {
         "matcher": "Bash|apply_patch",
         "hooks": [
-          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.platform/guard hook codex action || exit 2", "timeout": 30 }
+          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.agentize/guard hook codex action || exit 2", "timeout": 30 }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.platform/guard hook codex finish", "timeout": 60 }
+          { "type": "command", "command": "\"$(git rev-parse --show-toplevel)\"/.agentize/guard hook codex finish", "timeout": 60 }
         ]
       }
     ]

@@ -27,7 +27,7 @@ This spec is the input for an implementation plan. It says what each part must d
 - **“Explore” marks an open question.** It needs research or a prototype before that part is planned in detail. Each one says what the answer must settle.
 - **A product named in an Explore note is a candidate, not a choice.**
 - **“Accepted when” lists what must be demonstrated** before a part counts as built.
-- **Limits such as 30 entries are defaults** that a repo can change in one settings file under `project/`.
+- **Limits such as 30 entries are defaults** that a repo can change in one settings file under `.agentize/project/`.
 
 ## Repository layout
 
@@ -46,7 +46,8 @@ install                    copies the platform into another repo
 README.md, tests/
 Spec/, Plan/               only in this repository, never installed
 
-.platform/                 SAME IN EVERY REPO, put there by install, committed, never edited
+.agentize/                 SAME IN EVERY REPO except project/, put there by install, committed,
+                           never edited
   bin/                     setup, doctor, index, verify, fault
   compose.yaml, container/ the platform’s own container
   guard                    the single guard script
@@ -60,7 +61,7 @@ Spec/, Plan/               only in this repository, never installed
   reviewing.md             where to start a review
   .gitignore               keeps the repo’s own ignore rules from hiding platform files
 
-project/                   SPECIFIC TO THIS REPO, filled in by the agent, committed except reviews/
+.agentize/project/         SPECIFIC TO THIS REPO, filled in by the agent, committed except reviews/
   overview.md              what the system does and its main parts
   conventions.md           how this repo names branches and uses tickets
   areas/                   one note per part of the system, and INDEX.md
@@ -81,9 +82,9 @@ The agent always loads `AGENTS.md`, which sends it to the file for its role. Tha
 
 | Kind | What it answers | Where it lives | Who writes it |
 | --- | --- | --- | --- |
-| Platform | How to work, and how to do things well | `.platform/coding.md`, `reviewing.md`, `onboarding.md`, `rules/` | Shipped with the platform |
-| Project | What is true of this system | `project/overview.md`, `conventions.md`, `areas/`, `decisions/` | The agent, at onboarding and as it works, with answers from a person |
-| Task | What is being built and how far it got | `project/specs/<feature>/` | The agent, as it works |
+| Platform | How to work, and how to do things well | `.agentize/coding.md`, `reviewing.md`, `onboarding.md`, `rules/` | Shipped with the platform |
+| Project | What is true of this system | `.agentize/project/overview.md`, `conventions.md`, `areas/`, `decisions/` | The agent, at onboarding and as it works, with answers from a person |
+| Task | What is being built and how far it got | `.agentize/project/specs/<feature>/` | The agent, as it works |
 
 ### How the agent finds context
 
@@ -130,7 +131,7 @@ Every session loads this file, so it holds only two things:
 
 ### Role files to ship
 
-One file per role, directly in `.platform/`. They are plain markdown, so they work the same in every agent.
+One file per role, directly in `.agentize/`. They are plain markdown, so they work the same in every agent.
 
 | File | Must cover |
 | --- | --- |
@@ -163,13 +164,13 @@ The platform ships a template for each.
 
 | File | Must contain |
 | --- | --- |
-| `project/overview.md` | What the system does and its main parts |
-| `project/conventions.md` | How branches are named, whether the repo uses tickets and what their IDs look like, and where each convention was found |
-| Area note: `project/areas/<topic>.md` | A header with `description`, and `covers` if it is about code. Facts the code can’t show, deliberate oddities, open questions |
-| Decision: `project/decisions/<topic>.md` | The choice, alternatives, reason, whether it has been replaced |
-| `project/specs/<feature>/spec.md` | The request word for word, the ticket if there is one, assumptions, out of scope, numbered criteria, status |
-| `project/specs/<feature>/plan.md` | Ordered steps and which are done |
-| `project/reviews/<feature>.md` | The review session’s answers, and the version of the code it reviewed. Never committed |
+| `.agentize/project/overview.md` | What the system does and its main parts |
+| `.agentize/project/conventions.md` | How branches are named, whether the repo uses tickets and what their IDs look like, and where each convention was found |
+| Area note: `.agentize/project/areas/<topic>.md` | A header with `description`, and `covers` if it is about code. Facts the code can’t show, deliberate oddities, open questions |
+| Decision: `.agentize/project/decisions/<topic>.md` | The choice, alternatives, reason, whether it has been replaced |
+| `.agentize/project/specs/<feature>/spec.md` | The request word for word, the ticket if there is one, assumptions, out of scope, numbered criteria, status |
+| `.agentize/project/specs/<feature>/plan.md` | Ordered steps and which are done |
+| `.agentize/project/reviews/<feature>.md` | The review session’s answers, and the version of the code it reviewed. Never committed |
 
 **Explore: file formats.** Settle one simple format for the file headers and settings that people, agents and the tools can all read.
 
@@ -207,13 +208,13 @@ The tools ship finished and are plain command-line programs. `verify`, `guard` a
 - **Clean-up:** a tool removes every container, network and temporary file it created, even when interrupted.
 - **Tracked files:** only `install` and `index` change them.
 
-**Where the tools run:** anything that starts, stops or blocks something is a shell script on the machine, including `guard`, the git hooks and `fault`. The scripts work with the shells that ship with Linux and macOS. Reading and judging results, such as test results and secrets, happens in one container. `.platform/compose.yaml` defines it, `setup` builds it on each machine, and it never controls Docker.
+**Where the tools run:** anything that starts, stops or blocks something is a shell script on the machine, including `guard`, the git hooks and `fault`. The scripts work with the shells that ship with Linux and macOS. Reading and judging results, such as test results and secrets, happens in one container. `.agentize/compose.yaml` defines it, `setup` builds it on each machine, and it never controls Docker.
 
 ### `setup`
 
 - **Used by:** `install`, as its last step, and by the agent in a fresh clone, because git doesn’t copy hooks with a clone.
 - **Does:** checks the machine, builds the platform’s container, installs the git hooks if the repo has none, then calls the project’s `setup`.
-- **If the repo already has git hooks,** it leaves them alone and says so. `project/commands/setup` connects the platform’s hooks, in the way that repo manages its own.
+- **If the repo already has git hooks,** it leaves them alone and says so. `.agentize/project/commands/setup` connects the platform’s hooks, in the way that repo manages its own.
 - **Special case:** if the project’s `setup` isn’t filled in, it says so and still succeeds.
 - **Accepted when:** running it twice changes nothing the second time, and hooks the repo already had still run.
 
@@ -229,7 +230,7 @@ The tools ship finished and are plain command-line programs. `verify`, `guard` a
 ### `index`
 
 - **Used by:** the agent and the commit hook.
-- **Does:** builds `INDEX.md` for areas, decisions and specs from the file headers, as described under Updating notes and indexes. It can also only check, without writing. The index for `.platform/rules/` ships ready-made.
+- **Does:** builds `INDEX.md` for areas, decisions and specs from the file headers, as described under Updating notes and indexes. It can also only check, without writing. The index for `.agentize/rules/` ships ready-made.
 - **Fails when:** a header is missing or incomplete, a link is broken, a `covers` path doesn’t exist, a folder is over its entry limit, or the platform’s block in `AGENTS.md` is over 200 lines. The repo’s own text in that file doesn’t count.
 - **Accepted when:** the same files always give the same index, and each failure names the file to fix.
 
@@ -287,8 +288,8 @@ The agent writes down what “done” means before it codes, then works until `v
 Every task gets its own branch. Before it writes anything, the agent:
 
 1. Checks the current branch. If it already belongs to this task, the agent stays on it.
-2. If `project/conventions.md` says the repo uses tickets, asks the user whether there is one for the task, unless the request already names it. A ticket can be an ID, a link or pasted text. If there is none, or nobody answers, the agent continues without it.
-3. Opens a branch from the latest main branch, named as `project/conventions.md` says.
+2. If `.agentize/project/conventions.md` says the repo uses tickets, asks the user whether there is one for the task, unless the request already names it. A ticket can be an ID, a link or pasted text. If there is none, or nobody answers, the agent continues without it.
+3. Opens a branch from the latest main branch, named as `.agentize/project/conventions.md` says.
 
 `guard` blocks commits to the main branch, so a task that skips these steps is stopped at its first commit.
 
@@ -304,7 +305,7 @@ When the code is ready, the agent runs `verify`. If the review is missing, `veri
 2. its own command-line program, run without interaction;
 3. asking a person to open a session and paste the message.
 
-The review session isn’t given the earlier conversation. It follows `.platform/reviewing.md`, reads the spec, the diff and the rules that apply, and chooses from the project’s notes and decisions what it needs as context. It changes nothing. It looks outside the diff only to check a specific risk. It answers with evidence:
+The review session isn’t given the earlier conversation. It follows `.agentize/reviewing.md`, reads the spec, the diff and the rules that apply, and chooses from the project’s notes and decisions what it needs as context. It changes nothing. It looks outside the diff only to check a specific risk. It answers with evidence:
 
 - Is anything in the spec missing, extra or misunderstood?
 - Does each criterion’s test prove it, and would it fail if the code were wrong?
@@ -316,7 +317,7 @@ It reports only problems worth blocking the merge for. It leaves out style, anyt
 
 Keeping notes and decisions up to date isn’t part of the review. The coding agent does that while it builds.
 
-It writes its answers to `project/reviews/<feature>.md` and ends with “approved” or a list of problems. The agent fixes the problems and asks for a new review until the change is approved. It then runs `verify` for the final verdict and marks the spec as finished. Once the pull request is open, or the branch is ready if there is nowhere to open one, it deletes the review file.
+It writes its answers to `.agentize/project/reviews/<feature>.md` and ends with “approved” or a list of problems. The agent fixes the problems and asks for a new review until the change is approved. It then runs `verify` for the final verdict and marks the spec as finished. Once the pull request is open, or the branch is ready if there is nowhere to open one, it deletes the review file.
 
 ## `verify`
 
@@ -334,7 +335,7 @@ It writes its answers to `project/reviews/<feature>.md` and ends with “approve
 - **Gives one verdict:** “done” or “not done”, with a list of what is missing.
 - **Failures the change didn’t cause** don’t count if the reviewer says so in the review file.
 - **An unavailable command** is reported as not checked. It doesn’t fail the change.
-- **A change to documentation, `project/` or the platform’s own files only** doesn’t need `verify`, a spec or a review.
+- **A change to documentation, `.agentize/project/` or the platform’s own files only** doesn’t need `verify`, a spec or a review.
 
 ### Matching tests to the spec
 
@@ -386,7 +387,7 @@ New code must follow these even where old code doesn’t.
 
 It blocks:
 
-- any change to `.platform/`, or to the platform’s entries in root files, once they are committed;
+- any change to `.agentize/`, or to the platform’s entries in root files, once they are committed;
 - committing to the main branch, once it has a first commit;
 - edits to a migration that is already on the main branch;
 - skipping, removing or redirecting git hooks;
@@ -398,8 +399,8 @@ How it behaves:
 
 - **If `guard` breaks, the action is blocked** wherever the agent allows that setting. `guard` must therefore work in a fresh clone before `setup` has run, or it would block `setup` itself.
 - **There is no override for the agent.** A person can run the command themselves.
-- **It is a safety net, not a security boundary.** A script can hide what it does, so a container that sees only the repo is the real protection. An edit to `.platform/` that gets past it still shows up in git and is stopped by `pre-commit`.
-- **Working on the platform itself** needs edits to `.platform/`. A person turns on a local development setting that is never committed. `guard` then allows those edits, and `doctor` reports that the setting is on.
+- **It is a safety net, not a security boundary.** A script can hide what it does, so a container that sees only the repo is the real protection. An edit to `.agentize/` that gets past it still shows up in git and is stopped by `pre-commit`.
+- **Working on the platform itself** needs edits to `.agentize/`. A person turns on a local development setting that is never committed. `guard` then allows those edits, and `doctor` reports that the setting is on.
 - **Accepted when:** each blocked action is refused in different spellings, ordinary work isn’t blocked, and the delay isn’t noticeable.
 
 **Explore: recognising commands.** Settle how to recognise a blocked action inside chained commands, short flags and scripts, and what to accept as undetectable.
@@ -422,7 +423,7 @@ How it behaves:
 | `pre-push` | Uses the saved `verify` verdict for the branch being pushed. Runs `verify` if the code has changed since. Skips it when the change doesn’t need one |
 
 - They are installed for every agent and run whichever agent makes the commit.
-- They run next to hooks the repo already has and never replace them. `project/commands/setup` connects them in every fresh clone.
+- They run next to hooks the repo already has and never replace them. `.agentize/project/commands/setup` connects them in every fresh clone.
 - **Accepted when:** both work in a repo with no hooks, with its own hooks, and with a hook manager.
 
 **Explore: secret scanning.** Settle a free, offline scanner and how a repo marks a false alarm. Gitleaks is a candidate.
@@ -466,7 +467,7 @@ An agent that isn’t listed still gets the git hooks. These hooks can’t undo 
 
 ## Technology choices
 
-The platform never names a database, cache or message queue. It gives criteria, and the agent chooses and records the reason in `project/decisions/`.
+The platform never names a database, cache or message queue. It gives criteria, and the agent chooses and records the reason in `.agentize/project/decisions/`.
 
 A new dependency qualifies when it:
 
@@ -487,8 +488,8 @@ A new dependency qualifies when it:
 
 | In the target repo | Committed | What `install` does |
 | --- | --- | --- |
-| `.platform/` | Yes | Replaces it completely |
-| `project/` | Yes | Creates it with skeletons if it’s missing. Otherwise never touches it |
+| `.agentize/`, except `project/` | Yes | Replaces it completely |
+| `.agentize/project/` | Yes | Creates it with skeletons if it’s missing. Otherwise never touches it |
 | `AGENTS.md`, `CLAUDE.md` | Yes | Creates or refreshes the platform’s marked block. On a first install, adds `Onboarded: no` below the one in `AGENTS.md` |
 | Agent config files | Yes | Creates or refreshes the platform’s entries |
 | `.git/hooks/` | No | Leaves it to `setup` |
@@ -503,30 +504,30 @@ If a file can’t be extended safely, `install` leaves it unchanged and prints w
 
 ### Onboarding
 
-Onboarding fills in `project/` for the first time. It happens once, in its own session. `AGENTS.md` sends any session to `.platform/onboarding.md` while it says `Onboarded: no`. If that session was asked for a coding task, it onboards the repo and then says that the task can start in a new session.
+Onboarding fills in `.agentize/project/` for the first time. It happens once, in its own session. `AGENTS.md` sends any session to `.agentize/onboarding.md` while it says `Onboarded: no`. If that session was asked for a coding task, it onboards the repo and then says that the task can start in a new session.
 
 It is self-contained:
 
-- **It changes only `project/` and the `Onboarded` line in `AGENTS.md`.** It never changes existing code or configuration.
+- **It changes only `.agentize/project/` and the `Onboarded` line in `AGENTS.md`.** It never changes existing code or configuration.
 - **It has no tools or checks of its own.** Only agents read the `Onboarded` line. No tool or hook does.
 
 The instructions:
 
 1. Check that no unmerged branch is onboarded already. Then open a branch and commit the files that installing the platform added.
 2. Read the code, README and CI configuration, and any nested `AGENTS.md` files.
-3. Fill in the four project commands using what the repo already has, and run each one to show that it works. If the repo has its own git hooks, `setup` also connects the platform’s. If that needs a change outside `project/`, the agent writes it down for a person to make.
-4. Look for the repo’s conventions for branch names and tickets in its documentation, existing branches, commits and pull request templates. Write them to `project/conventions.md` and ask a person to confirm them. If there are none, propose simple ones.
+3. Fill in the four project commands using what the repo already has, and run each one to show that it works. If the repo has its own git hooks, `setup` also connects the platform’s. If that needs a change outside `.agentize/project/`, the agent writes it down for a person to make.
+4. Look for the repo’s conventions for branch names and tickets in its documentation, existing branches, commits and pull request templates. Write them to `.agentize/project/conventions.md` and ask a person to confirm them. If there are none, propose simple ones.
 5. Ask a person about what the code can’t show. If nobody answers, record the question in the note it concerns and continue.
 6. Write the overview. Write area notes and decisions only for what the person or the existing documentation made clear.
 7. Change the line in `AGENTS.md` to `Onboarded: yes`, and open the pull request.
 
 A branch made from an onboarded branch is onboarded too, because the line comes with it. Until onboarding is merged, new tasks branch from there.
 
-If a command can’t meet its contract without a change outside `project/`, the agent marks it as unavailable and writes a note next to it, such as `project/commands/run.md`. The note says what doesn’t work, why, and what would have to change. Running the command prints the path of its note.
+If a command can’t meet its contract without a change outside `.agentize/project/`, the agent marks it as unavailable and writes a note next to it, such as `.agentize/project/commands/run.md`. The note says what doesn’t work, why, and what would have to change. Running the command prints the path of its note.
 
-**In an empty repo,** the agent chooses the stack from the person’s answers and what is available, records it in `project/decisions/`, and fills in the four commands to suit. They succeed while there is nothing yet to run, lint or test.
+**In an empty repo,** the agent chooses the stack from the person’s answers and what is available, records it in `.agentize/project/decisions/`, and fills in the four commands to suit. They succeed while there is nothing yet to run, lint or test.
 
-**Accepted when:** on an unfamiliar open-source backend, only `project/`, the `Onboarded` line and the installed files have changed, and each command works or has a note that says why not.
+**Accepted when:** on an unfamiliar open-source backend, only `.agentize/project/`, the `Onboarded` line and the installed files have changed, and each command works or has a note that says why not.
 
 ### What the README must cover
 

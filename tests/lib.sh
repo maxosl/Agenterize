@@ -78,7 +78,7 @@ put() { mkdir -p "$(dirname "$1")" && cat >"$1"; }
 
 # add_platform <repo>: copies the platform's files into a repo, without install.
 add_platform() {
-  cp -R "$SOURCE/.platform" "$1/.platform"
-  if [ -d "$SOURCE/.platform/templates/project" ]; then cp -R "$SOURCE/.platform/templates/project" "$1/project"; fi
-  if [ -d "$SOURCE/.platform/adapters" ]; then cp -R "$SOURCE/.platform/adapters/." "$1/"; fi
+  cp -R "$SOURCE/.agentize" "$1/.agentize"
+  rm -rf "$1/.agentize/project" && cp -R "$SOURCE/.agentize/templates/project" "$1/.agentize/project"
+  if [ -d "$SOURCE/.agentize/adapters" ]; then cp -R "$SOURCE/.agentize/adapters/." "$1/"; fi
 }

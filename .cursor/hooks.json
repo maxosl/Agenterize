@@ -2,10 +2,10 @@
   "version": 1,
   "hooks": {
     "preToolUse": [
-      { "command": ".platform/guard hook cursor action", "matcher": "Shell|Write|Delete", "timeout": 30, "failClosed": true }
+      { "command": ".agentize/guard hook cursor action", "matcher": "Shell|Write|Delete", "timeout": 30, "failClosed": true }
     ],
     "stop": [
-      { "command": ".platform/guard hook cursor finish", "timeout": 60, "loop_limit": 5 }
+      { "command": ".agentize/guard hook cursor finish", "timeout": 60, "loop_limit": 5 }
     ]
   }
 }

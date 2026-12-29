@@ -1,3 +1,0 @@
-#!/bin/sh
-out="${PLATFORM_OUT:-$(git rev-parse --absolute-git-dir)/platform}"
-exec .venv/bin/pytest -q --junitxml="$out/test/pytest.xml"

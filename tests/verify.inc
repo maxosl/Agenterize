@@ -1,14 +1,14 @@
 # Shared by the tests of verify. Source it after lib.sh.
 
 SAMPLES=$SOURCE/tests/samples
-SPEC=project/specs/order-limits/spec.md
-REVIEW=project/reviews/order-limits.md
-verify() { $SH .platform/bin/verify "$@" 2>&1; }
+SPEC=.agentize/project/specs/order-limits/spec.md
+REVIEW=.agentize/project/reviews/order-limits.md
+verify() { $SH .agentize/bin/verify "$@" 2>&1; }
 save() { git add -A && git commit -qm "${1:-x}" --no-verify; }
-command_file() { printf '#!/bin/sh\n%s\n' "$2" >"project/commands/$1" && chmod +x "project/commands/$1"; }
+command_file() { printf '#!/bin/sh\n%s\n' "$2" >".agentize/project/commands/$1" && chmod +x ".agentize/project/commands/$1"; }
 # review <verdict> [<more lines>]: what a review session writes for the version verify named.
 review() {
-  mkdir -p project/reviews
+  mkdir -p .agentize/project/reviews
   { printf -- '---\nreviewed: %s\ncommit: %s\nverdict: %s\n---\n## Criteria\n' "$(verify --code-version)" "$(git rev-parse --short HEAD)" "$1"
     printf -- '- ORD-1: met. a\n- ORD-2: met. b\n- ORD-3: met. c\n\n## Failures not caused by this change\n%s\n\n## Problems\n' "${2:-}"; } >"$REVIEW"
 }
@@ -24,11 +24,11 @@ ready() {
     ln -s "$cache" .venv
   fi
   save start
-  .platform/bin/setup >"$WORK/setup" 2>&1 || { cat "$WORK/setup"; exit 1; }
+  .agentize/bin/setup >"$WORK/setup" 2>&1 || { cat "$WORK/setup"; exit 1; }
   git switch -qc work
   cp -R "$SAMPLES/$1/change/." .
   put $SPEC <"$SAMPLES/spec.md"
-  .platform/bin/index >/dev/null
+  .agentize/bin/index >/dev/null
   save feature
 }
 
@@ -69,23 +69,23 @@ flow() {
 First fix every failure above, unless this change didn't cause it.
 Then start a new session with this message:
 
-  Follow .platform/reviewing.md
+  Follow .agentize/reviewing.md
   Checkout:     $(pwd -P)
   Spec:         $SPEC
   Changes:      git diff $(git rev-parse --short main) $(git rev-parse --short work)
   Code version: $version
-  Results:      $(git rev-parse --absolute-git-dir)/platform/results/verify.json
+  Results:      $(git rev-parse --absolute-git-dir)/agentize/results/verify.json
   Write to:     $REVIEW"
   same "the verdict is the last line" "Verdict: not done" "$(printf '%s\n' "$OUT" | tail -n 1)"
-  same "and is saved" "not-done" "$(head -n 1 ".git/platform/verdicts/$version")"
-  same "the results are JSON" "fail" "$(python3 -c 'import json; print(json.load(open(".git/platform/results/verify.json"))["outcome"])')"
+  same "and is saved" "not-done" "$(head -n 1 ".git/agentize/verdicts/$version")"
+  same "the results are JSON" "fail" "$(python3 -c 'import json; print(json.load(open(".git/agentize/results/verify.json"))["outcome"])')"
   review approved
   exits "with an approving review" 0 verify
   has "lint and test don't run again" "$OUT" "already passed on this code"
   has "criterion 3 is met" "$OUT" "ORD-3  passed"
   same "it is done" "Verdict: done" "$(printf '%s\n' "$OUT" | tail -n 1)"
-  same "that is saved" "done" "$(head -n 1 ".git/platform/verdicts/$version")"
-  edit 's/^status: active/status: finished/' $SPEC; .platform/bin/index >/dev/null; save finished
+  same "that is saved" "done" "$(head -n 1 ".git/agentize/verdicts/$version")"
+  edit 's/^status: active/status: finished/' $SPEC; .agentize/bin/index >/dev/null; save finished
   same "marking the spec finished keeps the code version" "$version" "$(verify --code-version)"
   exits "and the verdict" 0 verify
   rm $REVIEW
@@ -147,7 +147,7 @@ Then start a new session with this message:"
     python) edit 's/^def test_ord_2/@pytest.mark.skip\ndef test_ord_2/; 1s/^/import pytest\n/' $TESTS ;;
   esac
   not_done "a skipped test" "ORD-2  MISSING  every test with this number was skipped"
-  rm -r project/specs/order-limits; .platform/bin/index >/dev/null
+  rm -r .agentize/project/specs/order-limits; .agentize/bin/index >/dev/null
   not_done "no spec" "this change has no added or edited spec"
   # A test that fails and was there before.
   git switch -q main; case $LANG_ in
@@ -168,49 +168,49 @@ commands() {
   command_file lint 'exit 78'; not_done "lint isn't filled in" "FAILED  lint: lint isn't filled in"
   command_file test 'exit 78'; not_done "test isn't filled in" "FAILED  test: test isn't filled in"
   command_file test 'exit 0'; not_done "no result file" "no readable result file (exit code 0)"
-  command_file test 'mkdir -p .git/platform/test; echo "<testsuite" >.git/platform/test/a.xml; exit 0'; not_done "a broken result file" "can't be read"
-  command_file test 'cp .git/a.xml .git/platform/test/; exit 0'; save prepared; review approved
+  command_file test 'mkdir -p .git/agentize/test; echo "<testsuite" >.git/agentize/test/a.xml; exit 0'; not_done "a broken result file" "can't be read"
+  command_file test 'cp .git/a.xml .git/agentize/test/; exit 0'; save prepared; review approved
   echo '<testsuite><testcase name="ORD_1"/><testcase name="ORD_2"><failure/></testcase></testsuite>' >.git/a.xml
   exits "a failing test although the command exits with 0" 1 verify
   echo '<testsuite><testcase name="ORD_1"/><testcase name="ORD_2"/></testsuite>' >.git/a.xml
   exits "results that weren't fine aren't used again" 0 verify
   exits "good ones are" 0 verify
   has "it says so" "$OUT" "already passed on this code"
-  echo '<testsuite/>' >.git/platform/test/a.xml
+  echo '<testsuite/>' >.git/agentize/test/a.xml
   exits "unless the files changed" 0 verify
   lacks "then the tests run again" "$OUT" "already passed on this code"
-  mkdir .git/platform/test/sub; echo '<testsuite><testcase name="t"><failure/></testcase></testsuite>' >.git/platform/test/sub/b.xml; chmod 555 .git/platform/test/sub
+  mkdir .git/agentize/test/sub; echo '<testsuite><testcase name="t"><failure/></testcase></testsuite>' >.git/agentize/test/sub/b.xml; chmod 555 .git/agentize/test/sub
   if [ "$(id -u)" != 0 ]; then
     exits "results that can't be deleted" 2 verify
-    has "it names the folder" "$OUT" "platform/test yourself"
+    has "it names the folder" "$OUT" "agentize/test yourself"
   fi
-  chmod 755 .git/platform/test/sub
+  chmod 755 .git/agentize/test/sub
   back
-  command_file test 'cp .git/a.xml .git/platform/test/; cp .git/bad.xml ".git/platform/test/line
+  command_file test 'cp .git/a.xml .git/agentize/test/; cp .git/bad.xml ".git/agentize/test/line
 break.xml"'; save odd; review approved
   echo '<testsuite><testcase name="t"><failure message="hidden"/></testcase></testsuite>' >.git/bad.xml
   exits "a failure in a file with a strange name" 1 verify
   has "is found" "$OUT" "hidden"
   if [ "$(id -u)" != 0 ]; then
-    command_file test 'cp .git/a.xml .git/platform/test/; cp .git/bad.xml .git/platform/test/b.xml; chmod 000 .git/platform/test/b.xml'; save closed; review approved
+    command_file test 'cp .git/a.xml .git/agentize/test/; cp .git/bad.xml .git/agentize/test/b.xml; chmod 000 .git/agentize/test/b.xml'; save closed; review approved
     exits "a result file that can't be read" 2 verify
     has "isn't left out silently" "$OUT" "can't read all result files"
   fi
   back
-  command_file test 'cp .git/a.xml .git/platform/test/; echo x >>'"$CODE"; save edits; review approved
+  command_file test 'cp .git/a.xml .git/agentize/test/; echo x >>'"$CODE"; save edits; review approved
   exits "files that change while the tests run" 2 verify
   has "are listed" "$OUT" " M $CODE"
   has "and explained" "$OUT" "the files changed while lint and test ran"
-  same "there is no verdict" "" "$(ls ".git/platform/verdicts/$(git checkout -q . && verify --code-version)" 2>/dev/null)"
+  same "there is no verdict" "" "$(ls ".git/agentize/verdicts/$(git checkout -q . && verify --code-version)" 2>/dev/null)"
   back
-  command_file test 'cp .git/a.xml .git/platform/test/; git commit -q --allow-empty --no-verify -m other'; save commits; review approved
+  command_file test 'cp .git/a.xml .git/agentize/test/; git commit -q --allow-empty --no-verify -m other'; save commits; review approved
   exits "so does another commit" 2 verify
   back
-  command_file test 'env >.git/env; cp .git/a.xml .git/platform/test/'; save env; review approved
-  exits "with git's variables around" 0 sh -c "GIT_INDEX_FILE=/nowhere GIT_PREFIX=x .platform/bin/verify"
+  command_file test 'env >.git/env; cp .git/a.xml .git/agentize/test/'; save env; review approved
+  exits "with git's variables around" 0 sh -c "GIT_INDEX_FILE=/nowhere GIT_PREFIX=x .agentize/bin/verify"
   same "test gets none of them" "" "$(grep '^GIT_INDEX_FILE=' .git/env)"
   back
-  command_file test 'mkdir -p .git/platform/test; echo "<testsuite><testcase name=\"ORD_1\"/><testcase name=\"ORD_2\"/></testsuite>" >.git/platform/test/a.xml; echo why; exit 5'
+  command_file test 'mkdir -p .git/agentize/test; echo "<testsuite><testcase name=\"ORD_1\"/><testcase name=\"ORD_2\"/></testsuite>" >.git/agentize/test/a.xml; echo why; exit 5'
   not_done "test fails without a failing test" "test failed with exit code 5 but no failing test was reported"
   command_file lint 'exit 69'; save unavailable; review approved
   exits "lint is unavailable" 0 verify
@@ -229,9 +229,9 @@ break.xml"'; save odd; review approved
 
   section "Settings"
   # What is documentation is decided on the main branch.
-  echo 'documentation: **' >>project/settings; echo "$COMMENT TODO" >>$CODE
+  echo 'documentation: **' >>.agentize/project/settings; echo "$COMMENT TODO" >>$CODE
   not_done "documentation = everything" "finish this TODO" "documentation: **" "Settings that differ from their defaults"
-  git branch -q develop main; git switch -q develop; echo 'main-branch: develop' >>project/settings; echo x >late.txt; save settings
+  git branch -q develop main; git switch -q develop; echo 'main-branch: develop' >>.agentize/project/settings; echo x >late.txt; save settings
   git switch -q work; git merge -q develop -m merge 2>/dev/null; review approved
   exits "main-branch is another branch" 0 verify
   git branch -q -m main old; rm $REVIEW
@@ -240,29 +240,29 @@ break.xml"'; save odd; review approved
   git branch -q -m old main; back
 
   section "Verdicts"
-  rm -f .git/platform/verdicts/*
-  i=0; while [ $i -lt 22 ]; do echo done >".git/platform/verdicts/old$i"; touch -t "2001010101$(printf %02d $i)" ".git/platform/verdicts/old$i"; i=$((i + 1)); done
+  rm -f .git/agentize/verdicts/*
+  i=0; while [ $i -lt 22 ]; do echo done >".git/agentize/verdicts/old$i"; touch -t "2001010101$(printf %02d $i)" ".git/agentize/verdicts/old$i"; i=$((i + 1)); done
   verify >/dev/null
-  same "20 are kept" 20 "$(ls .git/platform/verdicts | wc -l | tr -d ' ')"
-  [ -f ".git/platform/verdicts/$(verify --code-version)" ] && pass "the newest among them" || fail "the newest among them"
-  [ -f .git/platform/verdicts/old0 ] && fail "the oldest is gone" || pass "the oldest is gone"
-  rm -f .git/platform/verdicts/*
+  same "20 are kept" 20 "$(ls .git/agentize/verdicts | wc -l | tr -d ' ')"
+  [ -f ".git/agentize/verdicts/$(verify --code-version)" ] && pass "the newest among them" || fail "the newest among them"
+  [ -f .git/agentize/verdicts/old0 ] && fail "the oldest is gone" || pass "the oldest is gone"
+  rm -f .git/agentize/verdicts/*
   verify | head -n 1 >/dev/null
-  same "the verdict is saved even if nobody reads the output" "done" "$(head -n 1 ".git/platform/verdicts/$(verify --code-version)" 2>/dev/null)"
+  same "the verdict is saved even if nobody reads the output" "done" "$(head -n 1 ".git/agentize/verdicts/$(verify --code-version)" 2>/dev/null)"
 
   section "A spec that was finished before"
-  git switch -q main; put $SPEC <"$SAMPLES/spec.md"; edit 's/^status: active/status: finished/' $SPEC; .platform/bin/index >/dev/null; save spec
-  git switch -q work; git merge -q main -m merge 2>/dev/null || { git checkout -q --ours . ; .platform/bin/index >/dev/null; save merged; }
+  git switch -q main; put $SPEC <"$SAMPLES/spec.md"; edit 's/^status: active/status: finished/' $SPEC; .agentize/bin/index >/dev/null; save spec
+  git switch -q work; git merge -q main -m merge 2>/dev/null || { git checkout -q --ours . ; .agentize/bin/index >/dev/null; save merged; }
   review approved
   exits "opening it again without changing it" 1 verify
   has "isn't enough" "$OUT" "this change has no added or edited spec"
-  git rm -q $SPEC; .platform/bin/index >/dev/null; save removed
+  git rm -q $SPEC; .agentize/bin/index >/dev/null; save removed
   exits "nor is deleting it" 1 verify
   has "which counts as no spec" "$OUT" "this change has no added or edited spec"
   git reset -q --hard HEAD~1
   edit 's/An order over/Each order over/' $SPEC; save criterion; review approved
   exits "with a changed criterion" 0 verify
-  edit 's/^status: active/status: finished/' $SPEC; .platform/bin/index >/dev/null; save finished; rm -f .git/platform/verdicts/*
+  edit 's/^status: active/status: finished/' $SPEC; .agentize/bin/index >/dev/null; save finished; rm -f .git/agentize/verdicts/*
   exits "it can be finished" 0 verify
   git switch -q main; git reset -q --hard HEAD~1; git switch -q work; back
   git switch -q main; git switch -qc removal; git rm -q "$CODE"; save removal
@@ -271,25 +271,25 @@ break.xml"'; save odd; review approved
   git switch -q work
 
   section "Two specs, another shell, a worktree, an interrupt"
-  mkdir -p project/specs/pay/refunds; printf -- '---\ndescription: Payments\n---\n' >project/specs/pay/ABOUT.md
-  sed 's/ORD/PAY/' $SPEC >project/specs/pay/refunds/spec.md; .platform/bin/index >/dev/null; save two; review approved
+  mkdir -p .agentize/project/specs/pay/refunds; printf -- '---\ndescription: Payments\n---\n' >.agentize/project/specs/pay/ABOUT.md
+  sed 's/ORD/PAY/' $SPEC >.agentize/project/specs/pay/refunds/spec.md; .agentize/bin/index >/dev/null; save two; review approved
   exits "a second spec" 1 verify
-  has "needs a review of its own" "$OUT" "Write to:     project/reviews/pay/refunds.md"
-  [ -d project/reviews/pay ] && pass "whose folder is there" || fail "whose folder is there"
+  has "needs a review of its own" "$OUT" "Write to:     .agentize/project/reviews/pay/refunds.md"
+  [ -d .agentize/project/reviews/pay ] && pass "whose folder is there" || fail "whose folder is there"
   has "and tests of its own" "$OUT" "PAY-1  MISSING"
-  command_file test 'echo "<testsuite><testcase name=\"ORD_1\"/><testcase name=\"ORD_2\"/><testcase name=\"PAY_1\"/><testcase name=\"PAY_2\"/></testsuite>" >.git/platform/test/a.xml'
-  save tests; review approved; sed 's/ORD/PAY/' $REVIEW >project/reviews/pay/refunds.md
+  command_file test 'echo "<testsuite><testcase name=\"ORD_1\"/><testcase name=\"ORD_2\"/><testcase name=\"PAY_1\"/><testcase name=\"PAY_2\"/></testsuite>" >.git/agentize/test/a.xml'
+  save tests; review approved; sed 's/ORD/PAY/' $REVIEW >.agentize/project/reviews/pay/refunds.md
   exits "with both it is done" 0 verify
   has "and names both reviews" "$OUT" "review: approved for pay/refunds"
-  command_file lint 'exit 1'; save lint; review approved; sed 's/ORD/PAY/' $REVIEW >project/reviews/pay/refunds.md
+  command_file lint 'exit 1'; save lint; review approved; sed 's/ORD/PAY/' $REVIEW >.agentize/project/reviews/pay/refunds.md
   exits "lint fails" 1 verify
-  sed 's/^## Problems/- lint: it was there before/' project/reviews/pay/refunds.md >"$WORK/r"; cp "$WORK/r" project/reviews/pay/refunds.md
+  sed 's/^## Problems/- lint: it was there before/' .agentize/project/reviews/pay/refunds.md >"$WORK/r"; cp "$WORK/r" .agentize/project/reviews/pay/refunds.md
   exits "either review can excuse that" 0 verify
-  rm -r project/reviews/pay
+  rm -r .agentize/project/reviews/pay
   back
   for SH in ${TEST_SHELLS:-dash "bash --posix" "busybox sh"}; do
     command -v "${SH%% *}" >/dev/null || continue
-    rm -f .git/platform/checked
+    rm -f .git/agentize/checked
     exits "the whole run ($SH)" 0 verify
   done
   SH=sh
@@ -306,8 +306,8 @@ break.xml"'; save odd; review approved
   # verify is the parent of the test command.
   kill -TERM "$(ps -o ppid= -p "$(cat .git/pid)" | tr -d ' ')"; sleep 1
   if kill -0 "$(cat .git/pid)" 2>/dev/null; then fail "an interrupt stops the test command"; kill "$(cat .git/pid)"; else pass "an interrupt stops the test command"; fi
-  same "and leaves no files" "" "$(ls .git/platform/tmp)"
-  same "or its lock" "" "$(ls .git/platform/verify.pid 2>/dev/null)"
-  same "or a verdict" "" "$(ls ".git/platform/verdicts/$(verify --code-version)" 2>/dev/null)"
+  same "and leaves no files" "" "$(ls .git/agentize/tmp)"
+  same "or its lock" "" "$(ls .git/agentize/verify.pid 2>/dev/null)"
+  same "or a verdict" "" "$(ls ".git/agentize/verdicts/$(verify --code-version)" 2>/dev/null)"
   wait 2>/dev/null
 }

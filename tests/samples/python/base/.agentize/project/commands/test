@@ -1,0 +1,3 @@
+#!/bin/sh
+out="${PLATFORM_OUT:-$(git rev-parse --absolute-git-dir)/agentize}"
+exec .venv/bin/pytest -q --junitxml="$out/test/pytest.xml"

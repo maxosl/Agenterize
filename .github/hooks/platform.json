@@ -2,10 +2,10 @@
   "version": 1,
   "hooks": {
     "PreToolUse": [
-      { "type": "command", "bash": ".platform/guard hook copilot action", "cwd": ".", "matcher": "Bash|Edit|Write", "timeoutSec": 30 }
+      { "type": "command", "bash": ".agentize/guard hook copilot action", "cwd": ".", "matcher": "Bash|Edit|Write", "timeoutSec": 30 }
     ],
     "Stop": [
-      { "type": "command", "bash": ".platform/guard hook copilot finish", "cwd": ".", "timeoutSec": 60 }
+      { "type": "command", "bash": ".agentize/guard hook copilot finish", "cwd": ".", "timeoutSec": 60 }
     ]
   }
 }

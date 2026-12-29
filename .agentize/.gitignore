@@ -1,0 +1,9 @@
+# Not for project/, where the repo's own rules count.
+!/*
+!/adapters/**
+!/bin/**
+!/container/**
+!/git-hooks/**
+!/lib/**
+!/rules/**
+!/templates/**

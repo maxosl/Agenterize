@@ -4,7 +4,7 @@
 # only_code: keeps the paths, one per line, that count as code.
 only_code() {
   awk '
-    /^project\// || /^\.platform\// { next }
+    /^\.agentize\/project\// || /^\.agentize\// { next }
     /^(\.claude\/settings\.json|\.codex\/hooks\.json|\.cursor\/hooks\.json|\.gemini\/settings\.json)$/ { next }
     /^(\.agents\/hooks\.json|\.github\/hooks\/platform\.json|opencode\.json|\.aider\.conf\.yml)$/ { next }
     tolower($0) ~ /\.(md|mdx|rst|adoc)$/ { next }
@@ -20,13 +20,13 @@ touches_code() {
 code_version() {
   {
     git ls-tree -r --full-tree "$1" | awk -F '\t' '
-      $2 ~ /^project\/(commands\/|settings$)/ { print; next }
-      $2 ~ /^project\// { next }
-      $2 ~ /^\.platform\// { next }
+      $2 ~ /^\.agentize\/project\/(commands\/|settings$)/ { print; next }
+      $2 ~ /^\.agentize\/project\// { next }
+      $2 ~ /^\.agentize\// { next }
       $2 ~ /^(\.claude\/settings\.json|\.codex\/hooks\.json|\.cursor\/hooks\.json|\.gemini\/settings\.json|\.agents\/hooks\.json|\.github\/hooks\/platform\.json|opencode\.json|\.aider\.conf\.yml)$/ { next }
       tolower($2) ~ /\.(md|mdx|rst|adoc)$/ { next }
       { print }'
-    git ls-tree -r --name-only --full-tree "$1" -- project/specs | grep '/spec\.md$' |
+    git ls-tree -r --name-only --full-tree "$1" -- .agentize/project/specs | grep '/spec\.md$' |
       while IFS= read -r f; do
         printf '%s ' "$f"
         git cat-file blob "$1:$f" | awk '

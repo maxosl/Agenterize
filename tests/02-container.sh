@@ -2,7 +2,7 @@
 # Step 2: the platform's container and its runner.
 . "$(dirname "$0")/lib.sh"
 
-in_repo() { (cd "$1" && PLATFORM=$1/.platform sh -c '. "$PLATFORM/lib/common.sh"; start test; eval "$1"' sh "$2"); }
+in_repo() { (cd "$1" && PLATFORM=$1/.agentize sh -c '. "$PLATFORM/lib/common.sh"; start test; eval "$1"' sh "$2"); }
 images() { docker image ls -q platform-tools | sort -u; }
 
 R=$WORK/repo
@@ -14,11 +14,11 @@ section "The image"
 M=$WORK/missing
 new_repo "$M"
 add_platform "$M"
-echo "# $$ $(date)" >>"$M/.platform/container/tools.py"
+echo "# $$ $(date)" >>"$M/.agentize/container/tools.py"
 before=$(images)
 mkdir "$M/in"
 exits "a missing image stops the tool" 2 in_repo "$M" 'tools index in'
-has "it says to run setup" "$OUT" "Fix: Run .platform/bin/setup"
+has "it says to run setup" "$OUT" "Fix: Run .agentize/bin/setup"
 same "and nothing is built" "$before" "$(images)"
 succeeds "the image builds" in_repo "$R" 'tools_tag; tools_compose build && tools_image_exists'
 same "two repos with the same platform share it" "$(in_repo "$R" 'tools_tag; echo "$PLATFORM_TOOLS_TAG"')" "$(new_repo "$WORK/r2"; add_platform "$WORK/r2"; in_repo "$WORK/r2" 'tools_tag; echo "$PLATFORM_TOOLS_TAG"')"
@@ -58,7 +58,7 @@ printf 'one\naws_key = "%s"\n' "$secret" >"$IN/files/a.txt"; diff_for a.txt >"$I
 chmod 600 "$IN/files/a.txt" "$IN/diff"; chmod 700 "$IN" "$IN/files"
 out=$(scan)
 has "a secret in a file only its owner can read is found, with its line" "$out" "fail${TAB}secrets${TAB}a.txt:2${TAB}"
-lacks "the output doesn't contain it" "$out$(cat "$R/.git/platform/logs/test.log")" "$secret"
+lacks "the output doesn't contain it" "$out$(cat "$R/.git/agentize/logs/test.log")" "$secret"
 has "the message explains false alarms" "$out" "betterleaks:allow"
 printf 'one\naws_key = "%s" # betterleaks:allow\n' "$secret" >"$IN/files/a.txt"; diff_for a.txt >"$IN/diff"
 has "a marked false alarm passes" "$(scan)" "pass${TAB}secrets"
@@ -95,8 +95,8 @@ exits "a broken run is an error, not a pass" 2 in_repo "$R" "tools scan '$IN'"
 exits "so is an unknown subcommand" 2 in_repo "$R" "tools nonsense '$IN'"
 
 section "Generated files"
-printf 'pass\ta\tb\tc\td\nFILE\tproject/a b/INDEX.md\t3\none\nFILE\tnot\t9\n\nFILE\tlast\t0\n' >"$WORK/answer"
-same "they arrive exactly" "project/a b/INDEX.md,last,|one,FILE${TAB}not${TAB}9,,|" "$(in_repo "$R" "cp '$WORK/answer' \"\$SCRATCH/answer\"; generated_files '$WORK/out'; tr '\\n' , <\"\$SCRATCH/generated\"; printf '|'; tr '\\n' , <'$WORK/out/project/a b/INDEX.md'; cat '$WORK/out/last'; printf '|'")"
+printf 'pass\ta\tb\tc\td\nFILE\t.agentize/project/a b/INDEX.md\t3\none\nFILE\tnot\t9\n\nFILE\tlast\t0\n' >"$WORK/answer"
+same "they arrive exactly" ".agentize/project/a b/INDEX.md,last,|one,FILE${TAB}not${TAB}9,,|" "$(in_repo "$R" "cp '$WORK/answer' \"\$SCRATCH/answer\"; generated_files '$WORK/out'; tr '\\n' , <\"\$SCRATCH/generated\"; printf '|'; tr '\\n' , <'$WORK/out/.agentize/project/a b/INDEX.md'; cat '$WORK/out/last'; printf '|'")"
 
 section "Interrupted runs"
 fresh; printf '' >"$IN/diff"
@@ -105,18 +105,18 @@ fresh; printf '' >"$IN/diff"
 interrupt() {
   local pid code repo=$WORK/slow-$1-$2
   new_repo "$repo"; add_platform "$repo"
-  (cd "$repo" && PLATFORM=$repo/.platform exec python3 -c 'import os, signal, sys
+  (cd "$repo" && PLATFORM=$repo/.agentize exec python3 -c 'import os, signal, sys
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 os.execvp("sh", ["sh"] + sys.argv[1:])' -c '. "$PLATFORM/lib/common.sh"; start slow
     tools_compose() { shift; : >"$STATE/began"; docker compose --progress quiet -f "$PLATFORM/compose.yaml" run --entrypoint sleep "$@"; }
     tools 60 "$1"' sh "$IN") >/dev/null 2>&1 &
   pid=$!
-  while [ ! -e "$repo/.git/platform/began" ]; do sleep 0.02; done
+  while [ ! -e "$repo/.git/agentize/began" ]; do sleep 0.02; done
   [ "$2" = early ] || while [ -z "$(docker ps -q --filter "name=platform-tools-$pid$")" ]; do sleep 0.05; done
   kill -"$1" "$pid"; wait "$pid"; code=$?
   # Give a container that was still being created time to appear.
   sleep 2
-  echo "exit $code, containers: $(docker ps -aq --filter "name=platform-tools-$pid$"), files: $(ls "$repo/.git/platform/tmp")" >"$WORK/slow-$1-$2.log"
+  echo "exit $code, containers: $(docker ps -aq --filter "name=platform-tools-$pid$"), files: $(ls "$repo/.git/agentize/tmp")" >"$WORK/slow-$1-$2.log"
 }
 for signal in INT TERM; do for when in early running; do interrupt $signal $when & done; done
 wait

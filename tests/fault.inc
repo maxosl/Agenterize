@@ -3,11 +3,11 @@ R="$WORK/repo"
 new_repo "$R" && add_platform "$R" && cd "$R" || exit 1
 cp -R "$SOURCE/tests/samples/services/." .
 git add -A && git commit -qm start
-trap 'cd "$R" && project/commands/run stop >/dev/null 2>&1; clean' EXIT
-project/commands/run || exit 1
-SERVICES=.git/platform/run/services
+trap 'cd "$R" && .agentize/project/commands/run stop >/dev/null 2>&1; clean' EXIT
+.agentize/project/commands/run || exit 1
+SERVICES=.git/agentize/run/services
 
-fault() { $SH .platform/bin/fault "$@" 2>&1; }
+fault() { $SH .agentize/bin/fault "$@" 2>&1; }
 container() { awk -v n="$1" '$1 == n { print $2 }' "$SERVICES"; }
 address() { awk -v n="$1" '$1 == n { print $3 }' "$SERVICES"; }
 # from_host <name>: what a client on this machine sees: ok, refused, timeout or the like.

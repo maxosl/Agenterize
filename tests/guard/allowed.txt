@@ -1,37 +1,37 @@
 ## ordinary work
 ls -la && git status
 %%
-cat .platform/guard | head -n 5
+cat .agentize/guard | head -n 5
 %%
-grep -rn "x > y" .platform
+grep -rn "x > y" .agentize
 %%
-diff .platform/guard src/app.js > /tmp/out.txt
+diff .agentize/guard src/app.js > /tmp/out.txt
 %%
-.platform/bin/verify
+.agentize/bin/verify
 %%
-.platform/bin/setup && .platform/bin/doctor
+.agentize/bin/setup && .agentize/bin/doctor
 %%
-.platform/guard waiting "May I drop table users, or delete /etc?"
+.agentize/guard waiting "May I drop table users, or delete /etc?"
 %%
-cp .platform/templates/spec.md project/specs/x/spec.md
+cp .agentize/templates/spec.md .agentize/project/specs/x/spec.md
 %%
-mkdir -p project/specs/x && cp .platform/templates/plan.md "project/specs/x/plan.md"
+mkdir -p .agentize/project/specs/x && cp .agentize/templates/plan.md ".agentize/project/specs/x/plan.md"
 %%
-ln -s ../.platform/guard src/guard
+ln -s ../.agentize/guard src/guard
 %%
-git restore .platform/guard
+git restore .agentize/guard
 %%
-git checkout -- .platform/guard
+git checkout -- .agentize/guard
 %%
-git restore --staged --worktree .platform
+git restore --staged --worktree .agentize
 %%
-git checkout .platform/guard
+git checkout .agentize/guard
 %%
-git add .platform && git diff --cached
+git add .agentize && git diff --cached
 %%
-sed -n 1,5p .platform/guard
+sed -n 1,5p .agentize/guard
 %%
-sed 's/a/b/' .platform/guard
+sed 's/a/b/' .agentize/guard
 %%
 rm -rf node_modules dist "build output"
 %%
@@ -55,7 +55,7 @@ find src -type f -name '*.tmp' -exec rm {} +
 %%
 find . -name '*.js' -exec grep -n x {} \;
 %%
-chmod +x project/commands/test
+chmod +x .agentize/project/commands/test
 %%
 npm test 2>&1 | tee /tmp/log.txt | tail -n 20
 %%
@@ -114,17 +114,17 @@ find src -type d -name __pycache__ -exec rm -rf {} +
 %%
 find . -type d -name node_modules -prune -exec rm -rf {} +
 %%
-find . -name '*.md' -not -path './.platform/*' -exec sed -i 's/a/b/' {} +
+find . -name '*.md' -not -path './.agentize/*' -exec sed -i 's/a/b/' {} +
 %%
 touch src
 %%
 chmod -R u+w src
 %%
-sed -n -e '/if/p' .platform/guard
+sed -n -e '/if/p' .agentize/guard
 %%
-sed -ne '/^init/,/^}/p' .platform/guard
+sed -ne '/^init/,/^}/p' .agentize/guard
 %%
-perl -ne 'print if /main/' .platform/guard
+perl -ne 'print if /main/' .agentize/guard
 %%
 pushd ../other >/dev/null && ls; popd >/dev/null; rm -rf dist
 %%
@@ -138,11 +138,11 @@ rm -rf "$TMPDIR/x" "${TMPDIR:-/tmp}/y"
 %%
 rm -rf "$(git rev-parse --show-toplevel)/dist"
 %%
-"$(git rev-parse --show-toplevel)/.platform/guard" waiting "May I drop table users?"
+"$(git rev-parse --show-toplevel)/.agentize/guard" waiting "May I drop table users?"
 %%
-cp "$(git rev-parse --show-toplevel)/.platform/templates/spec.md" project/specs/x/spec.md
+cp "$(git rev-parse --show-toplevel)/.agentize/templates/spec.md" .agentize/project/specs/x/spec.md
 %%
-rsync -a .platform/templates/ /tmp/templates/
+rsync -a .agentize/templates/ /tmp/templates/
 %%
 rm *
 %%
@@ -168,7 +168,7 @@ mkdir -p src/{a,b} && touch src/{a,b}/index.js
 %%
 find src -name '*.js' -exec sh -c 'wc -l "$1"' _ {} \;
 %%
-git checkout HEAD~1 -- ':(exclude).platform' src
+git checkout HEAD~1 -- ':(exclude).agentize' src
 ## git
 git commit -m "Explain why --no-verify and git push --force are blocked"
 %%
@@ -274,9 +274,9 @@ git log -S "--no-verify" -- docs
 %%
 git grep -n -e "--no-verify"
 %%
-git checkout HEAD -- .platform/guard
+git checkout HEAD -- .agentize/guard
 %%
-git restore --source HEAD .platform
+git restore --source HEAD .agentize
 %%
 git push --dry-run --force
 %%
@@ -392,7 +392,7 @@ npm test -- tests/test_dropdb.py
 %%
 gh pr create --title x --body "We no longer drop table users"
 %%
-project/commands/run stop
+.agentize/project/commands/run stop
 %%
 command -v dropdb
 %%
@@ -419,3 +419,23 @@ Never drop table users.
 EOF
 %%
 echo "never drop table users" > notes.md; echo "select 1" | psql app
+## the repo's own part of .agentize
+echo x > .agentize/project/overview.md
+%%
+cd .agentize && sed -i 's/a/b/' project/overview.md
+%%
+cd .agentize/project && rm -rf areas/old && mv overview.md specs/
+%%
+rm .agentize/project/reviews/x.md .agentize/project/reviews/y.md
+%%
+rm -r .agentize/project/specs/*
+%%
+git checkout HEAD~1 -- .agentize/project/settings
+%%
+cp -r .agentize/templates/project/commands/. .agentize/project/commands/
+%%
+find .agentize/project -name '*.md' -exec sed -i 's/a/b/' {} +
+%%
+find .agentize/project -name '*.tmp' -delete
+%%
+chmod +x .agentize/project/commands/*

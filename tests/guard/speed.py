@@ -6,6 +6,6 @@ payload = json.dumps({"session_id": "fast", "cwd": sys.argv[1], "tool_name": "Ba
 times = []
 for _ in range(15):
     start = time.perf_counter()
-    subprocess.run([sys.argv[1] + "/.platform/guard", "hook", "claude", "action"], input=payload, text=True, capture_output=True, cwd=sys.argv[1])
+    subprocess.run([sys.argv[1] + "/.agentize/guard", "hook", "claude", "action"], input=payload, text=True, capture_output=True, cwd=sys.argv[1])
     times.append((time.perf_counter() - start) * 1000)
 print(round(statistics.median(times)))

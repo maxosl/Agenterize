@@ -151,8 +151,14 @@ cawk -F '\t' '
       if (fix[i] != "") print "        Fix:   " fix[i] } }' "$RESULTS" >"$SCRATCH/said"
 cat "$SCRATCH/said"
 
+# An approved review can lack the excuse for a failure that this change didn't cause.
+excusable=$(grep -c -e "^fail${TAB}test: " -e "^fail${TAB}lint$TAB$TAB" "$RESULTS")
 while IFS=$TAB read -r status name file message fix; do
-  [ "$status $name" = "fail review" ] || continue
+  case "$status $name" in
+    "fail review") ;;
+    "pass review") [ "$excusable" -gt 0 ] || continue ;;
+    *) continue ;;
+  esac
   feature=${file#project/reviews/}
   feature=${feature%.md}
   echo
@@ -160,7 +166,9 @@ while IFS=$TAB read -r status name file message fix; do
     "Review asked for changes"*)
       echo "Review asked for changes. Fix the problems listed in $file, commit, and run verify again."
       continue ;;
+    "approved for "*) message="The review of $feature doesn't excuse every failure above." ;;
   esac
+  mkdir -p "$(dirname "$file")"
   cat <<END
 $message
 First fix every failure above, unless this change didn't cause it.

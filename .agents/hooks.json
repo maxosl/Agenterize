@@ -1,0 +1,15 @@
+{
+  "platform-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file",
+        "hooks": [
+          { "type": "command", "command": "../.platform/guard hook antigravity action || printf '%s' '{\"decision\":\"deny\",\"reason\":\"guard failed\"}'", "timeout": 30 }
+        ]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "../.platform/guard hook antigravity finish", "timeout": 60 }
+    ]
+  }
+}

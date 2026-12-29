@@ -132,6 +132,9 @@ questions() {
   exits "another failing test" 1 verify
   test=$(printf '%s\n' "$OUT" | sed -n "s/^FAILED  test: \\(.*$OLD_TEST\\): .*/\\1/p")
   has "is named" "$test" "$OLD_TEST"
+  has "and how to get an excuse, if it needs one" "$OUT" "The review of order-limits doesn't excuse every failure above.
+First fix every failure above, unless this change didn't cause it.
+Then start a new session with this message:"
   back
   case $LANG_ in
     node) edit 's/ORD-2 //' $TESTS ;;
@@ -271,9 +274,10 @@ break.xml"'; save odd; review approved
   sed 's/ORD/PAY/' $SPEC >project/specs/pay/refunds/spec.md; .platform/bin/index >/dev/null; save two; review approved
   exits "a second spec" 1 verify
   has "needs a review of its own" "$OUT" "Write to:     project/reviews/pay/refunds.md"
+  [ -d project/reviews/pay ] && pass "whose folder is there" || fail "whose folder is there"
   has "and tests of its own" "$OUT" "PAY-1  MISSING"
   command_file test 'echo "<testsuite><testcase name=\"ORD_1\"/><testcase name=\"ORD_2\"/><testcase name=\"PAY_1\"/><testcase name=\"PAY_2\"/></testsuite>" >.git/platform/test/a.xml'
-  save tests; review approved; mkdir -p project/reviews/pay; sed 's/ORD/PAY/' $REVIEW >project/reviews/pay/refunds.md
+  save tests; review approved; sed 's/ORD/PAY/' $REVIEW >project/reviews/pay/refunds.md
   exits "with both it is done" 0 verify
   has "and names both reviews" "$OUT" "review: approved for pay/refunds"
   command_file lint 'exit 1'; save lint; review approved; sed 's/ORD/PAY/' $REVIEW >project/reviews/pay/refunds.md

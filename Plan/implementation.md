@@ -97,6 +97,8 @@ Settled while building. The first three were asked and answered on 29 December 2
 52. **After a first install on the main branch, `install` says to commit on a branch,** because the new hooks refuse commits to the main branch.
 53. **Entries of an adapter file that the platform no longer has are removed on update too.** If a file is left "by hand", `install` prints the previous entries as well, and keeps them in `STATE/by-hand/` for its next run.
 54. **An update stops if `.platform/` holds files that git doesn't track,** because replacing the folder would delete them. If the repo ignores file modes, `install` says how to store that the scripts can be run.
+55. **Three texts to ship were made clearer:** where the onboarding branch starts, what a reviewer does with failures in the results, and which changes need no spec.
+56. **`guard` doesn't stop an agent from merging a pull request,** for example with `gh pr merge`. The spec doesn't ask for it. The README recommends protecting the main branch on the server.
 
 ## 3. Files
 
@@ -584,6 +586,8 @@ Then start a new session with this message:
 
 The two commits in `Changes` are the base and the commit being judged. The message is complete: the review session needs nothing from the builder, and doesn't depend on `AGENTS.md` being loaded.
 
+If the review approved this code version, but a failed test or `lint` is still not excused, `verify` prints the same message after the line "The review of <feature> doesn't excuse every failure above." Otherwise there would be no way on, because the agent can't edit the review.
+
 If the review is for this code version and its verdict is `changes-needed`, a new review would find the same problems. So `verify` prints no message for a new session, only: "Review asked for changes. Fix the problems listed in project/reviews/<feature>.md, commit, and run verify again."
 
 **The review file** is `project/reviews/<feature>.md`, where `<feature>` is the spec's folder under `project/specs/`, including any group. A later review reads the old file, then replaces it.
@@ -1044,7 +1048,7 @@ An agent may not open the file it is pointed to. If it skips `coding.md`, the bl
 2. If you are picking up a task, switch to its branch. Find its spec in `project/specs/INDEX.md`, read it and the plan next to it, do step 4, then go on with "Building".
 3. If the current branch already belongs to this task, stay on it. Otherwise read `project/conventions.md`. If it says the repo uses tickets and the request names none, ask for one, and carry on without it if nobody answers. Fetch, then open a branch from the latest main branch, named as the conventions say. If the main branch's `AGENTS.md` still says "Onboarded: no", because onboarding isn't merged yet, open it from the onboarded branch you are on instead.
 4. Read `project/overview.md`, which says what the system does and its main parts. Then open what fits the task from `project/areas/INDEX.md`, facts the code can't show, and `project/decisions/INDEX.md`, what was chosen and why.
-5. Copy `.platform/templates/spec.md` to `project/specs/<feature>/spec.md`. Write down the request, your assumptions and numbered criteria. Every code change needs one, and a small change can have one criterion. A change to documentation or `project/` only needs no spec, review or `verify`.
+5. Copy `.platform/templates/spec.md` to `project/specs/<feature>/spec.md`. Write down the request, your assumptions and numbered criteria. Every code change needs one, and a small change can have one criterion. A change that touches only documentation or `project/` needs no spec, review or `verify`.
 6. For anything but a small change, copy `.platform/templates/plan.md` next to the spec and keep it current.
 
 `## Building`
@@ -1090,8 +1094,8 @@ Report a problem only if you would block the merge for it. Give the file and lin
 the evidence and the fix. Leave out style, anything lint catches, problems that were
 there before, and guesses.
 
-If the results list a failure that this change didn't cause, check that claim, then
-list it under "Failures not caused by this change".
+If the results list a failure, check whether this change caused it. If it didn't, list
+it under "Failures not caused by this change".
 
 If a review file already exists, read it first. Check that its problems are fixed, and
 review what changed since the commit it names. Don't reopen what it accepted.
@@ -1114,8 +1118,8 @@ and that the task can start in a new session.
      git grep -l '^Onboarded: yes' "$ref" -- AGENTS.md; done
    If that prints a branch, stop, and tell the person to merge it or start from it.
    If the repo has no commits yet, commit the installed files on the main branch and, if
-   there is a remote, push it. Then open a branch. If the files `install` added aren't
-   committed yet, commit them there first.
+   there is a remote, push it. Then open a branch. Start it from the branch that has the
+   files `install` added. If they aren't committed yet, commit them on the new branch first.
 2. Read the code, README and CI configuration, and any nested AGENTS.md files.
 3. Fill in the four commands in `project/commands/`. Each file states its contract. Use
    what the repo already has, and run each one to show that it works. Let two checkouts

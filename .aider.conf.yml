@@ -1,0 +1,4 @@
+# platform:begin
+read: [AGENTS.md]
+git-commit-verify: true
+# platform:end

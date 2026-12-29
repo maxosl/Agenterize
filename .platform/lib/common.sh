@@ -30,6 +30,7 @@ STATE=
 SCRATCH=
 TOOL_LOG=/dev/null
 CONTAINER=
+ONLY=
 CHILD=
 
 export GIT_TERMINAL_PROMPT=0
@@ -85,6 +86,7 @@ finish_up() {
   trap '' HUP INT TERM PIPE
   trap - EXIT
   undo
+  [ -z "$ONLY" ] || rm -f "$ONLY"
   if [ -n "$CHILD" ]; then
     kill_tree "$CHILD"
     wait "$CHILD" 2>/dev/null
@@ -107,6 +109,18 @@ kill_tree() {
     END { print top; found[top] = 1
       do { more = 0; for (p in parent) if (!(p in found) && (parent[p] in found)) { found[p] = 1; more = 1; print p } } while (more) }' |
     while read -r pid; do kill "$pid" 2>/dev/null; done
+}
+
+# only_one: stops if this tool is already running for this checkout.
+only_one() {
+  local other lock=$STATE/$TOOL.pid
+  if ! (set -C; echo $$ >"$lock") 2>/dev/null; then
+    if other=$(cat "$lock") && [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
+      broke "$TOOL is already running here, as process $other" "Wait for it. If that process is something else, delete $lock"
+    fi
+    echo $$ >"$lock" || broke "can't write to $STATE"
+  fi
+  ONLY=$lock
 }
 
 # remove_container <name>: Docker may still be creating it when its command is already
@@ -485,9 +499,10 @@ worktree_tree() {
 tools_tag() {
   [ -n "${PLATFORM_TOOLS_TAG:-}" ] || {
     local hashes
-    hashes=$(cd "$PLATFORM" && git hash-object --no-filters compose.yaml container/Dockerfile container/tools.py) ||
+    # Outside of any repo, because a repo can use another kind of hash.
+    hashes=$(cd / && git hash-object --no-filters "$PLATFORM/compose.yaml" "$PLATFORM/container/Dockerfile" "$PLATFORM/container/tools.py") ||
       broke "can't read the files in $PLATFORM/container"
-    PLATFORM_TOOLS_TAG=$(printf '%s\n' "$hashes" | git hash-object --stdin | cut -c 1-12)
+    PLATFORM_TOOLS_TAG=$(printf '%s\n' "$hashes" | (cd / && git hash-object --stdin) | cut -c 1-12)
     export PLATFORM_TOOLS_TAG
   }
 }

@@ -26,7 +26,7 @@ class Case(unittest.TestCase):
                 path = os.path.join(folder, name)
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "wb") as file:
-                    file.write(text if isinstance(text, bytes) else text.encode())
+                    file.write(text if isinstance(text, bytes) else text.encode("utf-8", "surrogateescape"))
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 tools.COMMANDS[command]()
@@ -330,10 +330,32 @@ class Merge(Case):
         self.assertEqual(([{"c": "mine"}], 2), (result["hooks"]["Old"], result["gone"]))
 
     def test_json_by_hand(self):
-        for target in ('{"v": 3}', '{"v": 1} // x', '{"a": 1, "a": 1}', "[]", "", '{"n": 1.50}', '{"n": NaN}', '{"a": "\\ud83d"}', '{"v": true}'):
+        for target in ('{"v": 3}', '{"v": 1} // x', '{"a": 1, "a": 1}', "[]", "", '{"n": 1.50}', '{"n": NaN}', '{"a": "\\ud83d"}', '{"v": true}',
+                       '{"a": "\\udcc3\\udca9"}', '{"n": -0}', '{"a": ' + "[" * 200000 + "]" * 200000 + "}", '{"a": "\udce9"}', "\udcff\udcfe{\0}\0"):
             self.assertEqual(("by hand", None), self.merge("a.json", target, '{"v": 1, "w": 1}'), target)
-        for other in ("opencode.jsonc", ".opencode/opencode.json"):
+        for other in ("opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc"):
             self.assertEqual(("by hand", None), self.merge("opencode.json", None, "{}", more={"target/" + other: "{}"}))
+
+    def test_json_style(self):
+        text = self.merged("a.json", '{\r\n  "a": "é"\r\n}\r\n', '{"v": 1}')
+        self.assertEqual('{\r\n  "a": "é",\r\n  "v": 1\r\n}\r\n', text)
+
+    def test_json_dropped(self):
+        # The new entries are there already, and so is an old one.
+        text = self.merge("a.json", '{"S": [{"c": "new"}, {"c": "old"}]}', '{"S": [{"c": "new"}]}', '{"S": [{"c": "old"}]}')[1]
+        self.assertEqual({"S": [{"c": "new"}]}, json.loads(text))
+        # The platform has no such file any more.
+        files = {"old/a.json": '{"S": [{"c": "old"}]}', "target/a.json": '{"mine": 1, "S": [{"c": "old"}]}',
+                 "old/b.yml": self.BLOCK, "target/b.yml": "a\n" + self.BLOCK + "b\n", "old/c.json": "{}"}
+        checks, made = self.run_tool("merge", files)
+        self.assertEqual({"mine": 1}, json.loads(made["a.json"]))
+        self.assertEqual("a\nb\n", made["b.yml"])
+        self.assertEqual(2, len(checks))
+        # An update in between was left to the person.
+        files = {"new/a.json": '{"S": [3]}', "old/a.json": '{"S": [2]}', "older/a.json": '{"S": [1]}', "target/a.json": '{"S": [0, 1, 2]}'}
+        self.assertEqual({"S": [0, 3]}, json.loads(self.run_tool("merge", files)[1]["a.json"]))
+        files["by-hand"] = "a.json\n"
+        self.assertEqual(([], {}), self.run_tool("merge", files))
 
     BLOCK = "<!-- platform:begin -->\nnew\n<!-- platform:end -->\n"
 
@@ -345,6 +367,12 @@ class Merge(Case):
         self.assertEqual("top\n" + self.BLOCK + "\nOnboarded: yes\nrest\n", self.merged("AGENTS.md", older, self.BLOCK))
         for bad in ("<!-- platform:begin -->\n", "<!-- platform:end -->\n<!-- platform:begin -->\n", self.BLOCK * 2):
             self.assertEqual(("by hand", None), self.merge("AGENTS.md", bad, self.BLOCK))
+        for other in ("\udcff\udcfe#\0", "ab\0cd"):
+            self.assertEqual(("by hand", None), self.merge("AGENTS.md", other, self.BLOCK))
+        fenced = "# How\n```\n" + self.BLOCK + "```\n"
+        self.assertEqual(self.BLOCK + "\nOnboarded: no\n\n" + fenced, self.merged("AGENTS.md", fenced, self.BLOCK))
+        done = "Onboarded: yes\n"
+        self.assertEqual(self.BLOCK + "\n" + done, self.merged("AGENTS.md", done, self.BLOCK))
         self.assertEqual(("unchanged", None), self.merge("CLAUDE.md", "x", self.BLOCK, more={"linked": "1"}))
 
     def test_line_endings(self):
@@ -360,7 +388,8 @@ class Merge(Case):
         self.assertEqual("a: 1\n" + new + "b: 2\n", self.merged(".aider.conf.yml", "a: 1\n" + new.replace("true", "false") + "b: 2\n", new))
         self.merged(".aider.conf.yml", "a: 1\r\nb: 2\n", new)
         self.merged(".aider.conf.yml", "#read: x\n", new)
-        for bad in ("read: x\n", '"read": x\n', "git-commit-verify : false\n"):
+        self.merged(".aider.conf.yml", "# x\n---\nmodel: x\nlist:\n  - a\n", new)
+        for bad in ("{model: x}\n", "  model: x\n", "model: x\n...\n", "a: 1\n--- \nb: 1\n", "read: x\n", '"read": x\n', "git-commit-verify : false\n"):
             self.assertEqual(("by hand", None), self.merge(".aider.conf.yml", bad, new))
 
 

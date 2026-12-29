@@ -90,6 +90,13 @@ Settled while building. The first three were asked and answered on 29 December 2
 45. **The names in `run/services` use only letters, digits, dots, dashes and underscores,** as Docker's own names do. `fault` refuses others, because it uses the names in lists and file names.
 46. **`fault` says `restored` only if Docker confirmed it.** Once it restores, no signal stops it. If Docker fails, it exits `1` and keeps the file in `STATE/faults/`. If the container disappeared meanwhile, it also exits `1`. A container that Docker deletes when it stops can't be killed.
 47. **To stop `fault` early, send it TERM.** A program that a script starts in the background ignores the signal of Ctrl-C.
+48. **`install` also stops if the target has a `.platform/` that isn't this platform's.** Platform.sh and Elastic Beanstalk use that name too.
+49. **`install` leaves a root file "by hand" if it is a link or lies in a linked folder,** except when `AGENTS.md` and `CLAUDE.md` are the same file inside the repo. Writing through a link could change a file outside the repo. A file that isn't UTF-8 text, or that isn't checked out, is left too.
+50. **`install` writes `.platform/` last,** after the root files, and replaces each file in one step. Interrupts wait until all are written. A run that is killed anyway still finds the previous adapters next time, and can be repeated. Only one `install` runs at a time.
+51. **`install` exits `1` if the target's `setup` fails.** The files are in place then, and it says so. The target has to be the root of its repo.
+52. **After a first install on the main branch, `install` says to commit on a branch,** because the new hooks refuse commits to the main branch.
+53. **Entries of an adapter file that the platform no longer has are removed on update too.** If a file is left "by hand", `install` prints the previous entries as well, and keeps them in `STATE/by-hand/` for its next run.
+54. **An update stops if `.platform/` holds files that git doesn't track,** because replacing the folder would delete them. If the repo ignores file modes, `install` says how to store that the scripts can be run.
 
 ## 3. Files
 
@@ -964,10 +971,10 @@ State in the README that the adapters were built from each agent's documentation
    - has uncommitted edits in a tracked file that `install` would change.
 2. Build the container image from this clone, because merging needs it.
 3. Prepare every new file in a temporary folder. If that fails, stop. Nothing has changed yet.
-4. Write the results:
-   - replace `.platform/` completely;
+4. Write the results in this order:
+   - write the merged root files;
    - if there is no `project/`, copy `.platform/templates/project/`;
-   - write the merged root files.
+   - replace `.platform/` completely.
 5. Run the target's `.platform/bin/setup`.
 6. Print what was added, extended and left for the person, and that nothing was committed. If this was a first install, end with: "Next, start a new agent session and ask it to onboard this repo."
 

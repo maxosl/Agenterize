@@ -113,7 +113,8 @@ sh -c 'sleep 60; :' fault & running=$!
 printf 'pid %s\nkind frozen\ncontainer x\n' "$running" >"$R/.git/platform/faults/db"
 lacks "one that is still running isn't listed" "$(doctor)" "still in effect"
 printf 'pid %s\nkind frozen\ncontainer x\n' "$$" >"$R/.git/platform/faults/db"
-has "another program with the same process number doesn't count" "$(doctor)" "still in effect"
+# BusyBox can't look up one process, and then it counts as running.
+if ps -o args= -p $$ >/dev/null 2>&1; then has "another program with the same process number doesn't count" "$(doctor)" "still in effect"; fi
 kill "$running"; wait "$running" 2>/dev/null
 exits "CDPATH doesn't matter" 0 sh -c "cd '$R' && CDPATH=.: .platform/bin/doctor"
 git -C "$R" config core.hooksPath "$(cd "$R" && pwd -P)/.git/hooks"

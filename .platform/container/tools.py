@@ -679,8 +679,9 @@ def judge():
 
 def find_block(lines):
     """Returns the first and last line of the platform's block, or None if there is none."""
-    begins = [i for i, line in enumerate(lines) if is_marker(line, BEGIN)]
-    ends = [i for i, line in enumerate(lines) if is_marker(line, END)]
+    # An example in a code block isn't the platform's.
+    begins = [number - 1 for number, line in outside_code(lines) if is_marker(line, BEGIN)]
+    ends = [number - 1 for number, line in outside_code(lines) if is_marker(line, END)]
     if not begins and not ends:
         return None
     if len(begins) != 1 or len(ends) != 1 or begins[0] > ends[0]:
@@ -706,20 +707,25 @@ def plain_json(text, rewrite=False):
             raise Problem(f"rewriting it would change the number {text}")
         return float(text)
 
+    def whole(text):
+        if rewrite and str(int(text)) != text:
+            raise Problem(f"rewriting it would change the number {text}")
+        return int(text)
+
     def constant(text):
         raise Problem(f"{text} isn't plain JSON")
 
     try:
-        value = json.loads(text, object_pairs_hook=pairs, parse_float=number, parse_constant=constant)
-    except ValueError:
+        value = json.loads(text, object_pairs_hook=pairs, parse_float=number, parse_int=whole, parse_constant=constant)
+    except (ValueError, RecursionError):
         raise Problem("it isn't plain JSON, for example because it has comments") from None
     if not isinstance(value, dict):
         raise Problem("it isn't a JSON object")
     if rewrite:
         try:
-            json.dumps(value, ensure_ascii=False).encode("utf-8", "surrogateescape")
+            json.dumps(value, ensure_ascii=False).encode("utf-8")
         except UnicodeEncodeError:
-            raise Problem("it contains half a character") from None
+            raise Problem("it isn't UTF-8 text, or contains half a character") from None
     return value
 
 
@@ -899,6 +905,12 @@ def merge_aider(name, target, new):
     merged = merge_block(name, target, new)
     if merged is not None:
         return merged
+    # Lines at the end only work after plain `key: value` lines at the start of a line.
+    settings = [line for line in lines_of(target) if line.strip() and not line.lstrip().startswith("#")]
+    if settings[:1] == ["---"]:
+        settings.pop(0)
+    if settings and (settings[0][0] in " \t{[" or any(re.match(r"(---|\.\.\.)(\s|$)", line) for line in settings)):
+        raise Problem("it isn't a plain list of settings")
     for key in re.findall(r"^([a-z-]+):", new, re.M):
         if re.search(rf"^[\"']?{key}[\"']?\s*:", target, re.M):
             raise Problem(f"it already sets {key}")
@@ -907,29 +919,49 @@ def merge_aider(name, target, new):
     return start + new.replace("\n", newline)
 
 
+def drop(name, target, old):
+    """Takes out the entries of a file that the platform no longer has."""
+    if name.endswith(".json"):
+        return merge_json(name, target, "{}", old)
+    lines = target.split("\n")
+    block = find_block(lines)
+    return "\n".join(lines[:block[0]] + lines[block[1] + 1:]) if block else target
+
+
 def merge():
     linked = exists("linked")
     merged_files = []
-    for name in files_under("new"):
-        new = read("new/" + name)
+    left = set(read("by-hand").split("\n")) if exists("by-hand") else set()
+    for name in sorted({*files_under("new"), *files_under("old")} - left):
+        new = read("new/" + name) if exists("new/" + name) else None
         old = read("old/" + name) if exists("old/" + name) else None
         target = read("target/" + name) if exists("target/" + name) else None
         if name == "CLAUDE.md" and linked:
             result("pass", "unchanged", name, "it is the same file as AGENTS.md")
             continue
+        if new is None and target is None:
+            continue
         try:
+            if target is not None and ("\0" in target or target.startswith(("\udcff\udcfe", "\udcfe\udcff"))):
+                raise Problem("it isn't UTF-8 text")
             if name == "opencode.json" and target is None:
                 for other in ("opencode.jsonc", ".opencode/opencode.json", ".opencode/opencode.jsonc"):
                     if exists("target/" + other):
                         raise Problem(f"this repo's OpenCode settings are in {other}")
-            if name.endswith(".json"):
-                merged = new if target is None else merge_json(name, target, new, old)
+            if new is None:
+                merged = drop(name, target, old)
+            elif name.endswith(".json"):
+                merged = new if target is None else target
+                if exists("older/" + name):
+                    merged = merge_json(name, merged, new, read("older/" + name))
+                merged = merge_json(name, merged, new, old)
             elif name == ".aider.conf.yml":
                 merged = merge_aider(name, target or "", new)
             else:
                 merged = merge_text(name, target or "", new)
         except Problem as problem:
-            result("unchecked", "by hand", name, str(problem), f"Add the entries of .platform/adapters/{name} yourself")
+            result("unchecked", "by hand", name, str(problem), f"Add the entries of .platform/adapters/{name} yourself"
+                   if new is not None else "Remove the platform's entries yourself. They mention .platform/")
             continue
         if merged == target:
             result("pass", "unchanged", name)

@@ -1,0 +1,278 @@
+#!/bin/sh
+# Adds the platform to a repo, or updates it there. It commits nothing.
+#
+#   install <path to the target repo>
+
+SOURCE=$(CDPATH= cd -- "$(dirname "$0")" && pwd -P) || exit 2
+PLATFORM=$SOURCE/.platform
+. "$PLATFORM/lib/common.sh" || exit 2
+TOOL=install
+[ $# -eq 1 ] && [ -n "$1" ] && [ "$1" != --help ] || { sed -n 's/^#   /usage: /p' "$0" >&2; exit 2; }
+
+# ---------------------------------------------------------------- check, changing nothing
+
+# The target is another repo than the one git may have started this from.
+unset $(git rev-parse --local-env-vars)
+target=$(CDPATH= cd -- "$1" 2>/dev/null && pwd -P) || broke "there is no folder $1"
+command -v git >/dev/null 2>&1 || broke "git is not installed" "Install git 2.31 or newer"
+cd "$SOURCE" || broke "can't open $SOURCE"
+source_git=
+# A downloaded copy can lie in some other repo.
+if [ "$(cd "$(git rev-parse --show-toplevel 2>/dev/null || echo /)" && pwd -P)" = "$SOURCE" ]; then
+  source_git=$(git rev-parse --path-format=absolute --git-common-dir)
+fi
+
+cd "$target" || broke "can't open $target"
+if ! top=$(git rev-parse --show-toplevel 2>&1) || [ -z "$top" ]; then
+  case $top in
+    *"not a git repository"*) broke "$target isn't a git repository" "Run git init there first" ;;
+    *) broke "git can't use $target: $top" ;;
+  esac
+fi
+top=$(cd "$top" && pwd -P)
+[ "$top" = "$target" ] || broke "$target is a folder inside the repo $top" "Name the root of the repo"
+[ "$(git rev-parse --path-format=absolute --git-common-dir)" != "$source_git" ] && [ "$target" != "$SOURCE" ] ||
+  broke "the target is this repository, which already has the platform"
+if { [ -e project ] || [ -L project ]; } && [ ! -d project/commands ]; then
+  broke "$target already has a project/ of its own, and the platform needs that name" "Rename it, or don't use the platform in this repo"
+fi
+first=0
+if [ ! -e .platform ] && [ ! -L .platform ]; then
+  first=1
+elif [ -L .platform ] || [ ! -f .platform/lib/common.sh ]; then
+  broke "$target already has a .platform of its own, and the platform needs that name" "Rename it, or don't use the platform in this repo"
+fi
+REPO_ROOT=$target
+start_state
+only_one
+# Until the platform is committed, this is still the first install.
+committed=0
+if git cat-file -e HEAD:.platform 2>/dev/null; then committed=1; fi
+
+if ! check_machine; then
+  show_results
+  exit 2
+fi
+: >"$RESULTS"
+
+# ---------------------------------------------------------------- the container
+
+if ! tools_image_exists; then
+  echo "Building the platform's container..."
+  if ! tools_compose build >"$SCRATCH/build" 2>&1 || ! tools_image_exists; then
+    tail -n 20 "$SCRATCH/build" >&2
+    broke "the platform's container can't be built" "It needs the internet. Then run this again"
+  fi
+fi
+
+# ---------------------------------------------------------------- prepare
+
+new=$SCRATCH/new
+merge=$SCRATCH/merge
+mkdir -p "$new" "$merge/new" "$merge/old" "$merge/target"
+if [ -n "$source_git" ]; then
+  (cd "$SOURCE" && git ls-files -z -- .platform | lines)
+else
+  # A downloaded copy instead of a clone.
+  (cd "$SOURCE" && find .platform -type f ! -name .DS_Store)
+fi | sort >"$SCRATCH/platform"
+[ -s "$SCRATCH/platform" ] || broke "can't list the platform's files"
+paths_ok "$SCRATCH/platform"
+while IFS= read -r file; do
+  mkdir -p "$new/$(dirname "$file")" && cp -p "$SOURCE/$file" "$new/$file" ||
+    broke "can't copy the platform's files" "Check that $SOURCE has no deleted files"
+done <"$SCRATCH/platform"
+cp -R "$new/.platform/adapters/." "$merge/new/" || broke "can't copy the platform's files"
+if [ -d .platform/adapters ]; then cp -R .platform/adapters/. "$merge/old/"; fi
+# What an earlier update left to the person can still hold the entries from before that.
+left=$STATE/by-hand
+if [ -d "$left" ]; then cp -R "$left" "$merge/older"; fi
+# With the files that only the previous version had.
+names=$({ printf '%s\n' $ROOT_FILES; (cd "$merge/old" && find . -type f | sed 's|^\./||'); } | sort -u)
+
+# AGENTS.md and CLAUDE.md can be one file, if one of them is a file of its own. Any other link
+# is left to the person, because it can lead out of the repo.
+linked=0 real=AGENTS.md
+if [ -L AGENTS.md ] && [ ! -L CLAUDE.md ]; then real=CLAUDE.md; fi
+if [ ! -L "$real" ]; then
+  if [ -f AGENTS.md ] && [ -f CLAUDE.md ] && [ AGENTS.md -ef CLAUDE.md ]; then linked=1; fi
+  # The link can be there before the file is.
+  for name in AGENTS.md CLAUDE.md; do
+    if [ -L "$name" ] && [ ! -e "$name" ] && [ ! -e "$real" ]; then
+      case $(readlink "$name") in "$real" | "./$real") linked=1 ;; esac
+    fi
+  done
+fi
+if [ "$linked" = 1 ]; then : >"$merge/linked"; fi
+# file_of <name>: the file that really holds it.
+file_of() { if [ "$linked/$1" = 1/AGENTS.md ]; then echo "$real"; else echo "$1"; fi; }
+: >"$merge/by-hand"
+for name in $names; do
+  folder=$(dirname "$name")
+  reason=
+  if [ -L "$name" ] && [ "$linked/$name" != 1/AGENTS.md ] && [ "$linked/$name" != 1/CLAUDE.md ]; then
+    reason="it is a link to another file"
+  elif [ -e "$name" ] && [ ! -f "$name" ]; then
+    reason="it isn't a file"
+  elif [ "$folder" != . ] && [ -L "$folder" ]; then
+    reason="$folder is a link to another folder"
+  elif { [ -e "$folder" ] && [ ! -d "$folder" ]; } || { [ "$folder" = .github/hooks ] && [ -e .github ] && [ ! -d .github ]; }; then
+    reason="its folder can't be created"
+  elif [ -f "$name" ] && [ ! -r "$name" ]; then
+    reason="it can't be read"
+  elif [ ! -e "$name" ] && [ ! -L "$name" ] && [ "$(git ls-files -v -- "$name" | cut -c 1)" = S ]; then
+    reason="git has it, but it isn't checked out here"
+  fi
+  if [ -n "$reason" ]; then
+    echo "$name" >>"$merge/by-hand"
+    check unchecked "by hand" "$name" "$reason" "Add the entries of .platform/adapters/$name yourself"
+  fi
+done
+for name in $names opencode.jsonc .opencode/opencode.json .opencode/opencode.jsonc; do
+  if [ -f "$name" ] && [ -r "$name" ]; then
+    mkdir -p "$merge/target/$(dirname "$name")" && cat "$name" >"$merge/target/$name" || broke "can't read $name"
+  fi
+done
+tools merge "$merge"
+generated_files "$SCRATCH/root"
+
+# same_platform: the target's .platform/ is already what this would write.
+same_platform() {
+  diff -r .platform "$new/.platform" >/dev/null 2>&1 &&
+    [ "$(find .platform -type f -perm -u+x | sort)" = "$(cd "$new" && find .platform -type f -perm -u+x | sort)" ]
+}
+replace=1
+if [ "$first" = 0 ] && same_platform; then replace=0; fi
+
+# Edits that are only in the working files would be lost. (Untracked files aren't listed.)
+: >"$SCRATCH/dirty"
+if [ "$replace" = 1 ] && [ "$first" = 0 ]; then
+  untracked=no
+  if [ "$committed" = 1 ]; then untracked=all; fi
+  git status --porcelain --untracked-files=$untracked -- .platform >>"$SCRATCH/dirty" || broke "git status failed"
+fi
+while IFS= read -r name; do
+  git status --porcelain --untracked-files=no -- "$(file_of "$name")" >>"$SCRATCH/dirty" || broke "git status failed"
+done <"$SCRATCH/generated"
+if [ -s "$SCRATCH/dirty" ]; then
+  cat "$SCRATCH/dirty" >&2
+  broke "files that this would change have uncommitted edits" "Commit them first"
+fi
+
+# ---------------------------------------------------------------- write
+
+# .platform/ comes last. Until then a second run still finds the previous adapters, so an
+# interrupted run can simply be repeated.
+# write <new content> <file>: replaces it in one step, so that an interrupt can't leave half a
+# file. The mode stays.
+write() {
+  mkdir -p "$(dirname "$2")" || return 1
+  if [ -e "$2" ]; then
+    [ -w "$2" ] || return 1
+    # Two names for the same file have to stay one.
+    if [ "$linked" = 1 ] && [ ! -L AGENTS.md ] && [ ! -L CLAUDE.md ] && [ "$2" = AGENTS.md ]; then
+      mkdir -p "$STATE/replaced" && cp -p "$2" "$STATE/replaced/$2" && cat "$1" >"$2"
+      return
+    fi
+    cp -p "$2" "$SCRATCH/written" && cat "$1" >"$SCRATCH/written"
+  else
+    cat "$1" >"$SCRATCH/written"
+  fi && mv -f "$SCRATCH/written" "$2"
+}
+trap '' HUP INT TERM
+while IFS= read -r name; do
+  write "$SCRATCH/root/$name" "$(file_of "$name")" || broke "can't write $name" "Correct that, and run this again"
+done <"$SCRATCH/generated"
+# Remember the previous entries of the files that are left to the person.
+cawk -F '\t' '$1 == "unchecked" { print $3 }' "$RESULTS" >"$SCRATCH/left"
+for name in $names; do
+  if grep -qxF -e "$name" "$SCRATCH/left"; then
+    if [ -f "$merge/old/$name" ] && [ ! -f "$left/$name" ] && ! cmp -s "$merge/old/$name" "$new/.platform/adapters/$name"; then
+      mkdir -p "$left/$(dirname "$name")" && cp "$merge/old/$name" "$left/$name"
+    fi
+  else
+    rm -f "$left/$name"
+  fi
+done
+if [ ! -e project ]; then
+  cp -Rp "$new/.platform/templates/project" "$SCRATCH/project" && mv "$SCRATCH/project" project ||
+    broke "can't write project/" "Correct that, and run this again"
+  check pass added project/ "" ""
+fi
+if [ "$replace" = 1 ]; then
+  undo() {
+    if [ ! -e .platform ] && [ -d "$SCRATCH/previous" ]; then mv "$SCRATCH/previous" .platform; fi
+  }
+  if [ "$first" = 0 ]; then
+    mv .platform "$SCRATCH/previous" || broke "can't replace .platform/" "Correct that, and run this again"
+  fi
+  [ ! -e .platform ] && mv "$new/.platform" .platform || broke "can't write .platform/" "Correct that, and run this again"
+  if [ "$first" = 1 ]; then check pass added .platform/ "" ""; else check pass updated .platform/ "" ""; fi
+fi
+
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# ---------------------------------------------------------------- setup
+
+echo "Running .platform/bin/setup in $target"
+echo
+.platform/bin/setup
+setup=$?
+echo
+
+# ---------------------------------------------------------------- what the person has to know
+
+# Files that git ignores would be missing from every other clone.
+{
+  find .platform project -type f ! -path 'project/reviews/*'
+  for name in $ROOT_FILES; do if [ -f "$name" ]; then echo "$name"; fi; done
+} | tr '\n' '\0' | git check-ignore -v -z --stdin 2>/dev/null | tr '\n\0' ' \n' | cawk '
+  NR % 4 == 1 { from = $0 } NR % 4 == 2 { from = from ":" $0 } NR % 4 == 3 { rule = $0; from = from ": " $0 }
+  NR % 4 == 0 && rule !~ /^!/ { if (!(from in count)) { order[++n] = from; example[from] = $0 } count[from]++ }
+  END { for (i = 1; i <= n; i++) { f = order[i]
+    print example[f] (count[f] > 1 ? " and " count[f] - 1 " more" : "") "\t" f } }' >"$SCRATCH/ignored"
+while IFS=$TAB read -r files rule; do
+  check unchecked "by hand" "$files" "git ignores it because of $rule" "Change that rule, so that the file can be committed"
+done <"$SCRATCH/ignored"
+if [ "$(git config --type=bool core.fileMode)" = false ] && [ "$(git ls-files -s -- .platform/guard | cut -c 1-6)" != 100755 ]; then
+  check unchecked "by hand" "the platform's scripts" "this repo is set to ignore file modes, so git wouldn't store that they can be run" \
+    "After git add, run: git update-index --chmod=+x .platform/guard .platform/bin/* .platform/git-hooks/* project/commands/*"
+fi
+
+cawk -F '\t' '
+  $1 == "pass" && $2 != "unchanged" { print toupper(substr($2, 1, 1)) substr($2, 2) ": " $3; n++ }
+  END { if (!n) print "Nothing had to change." ; else print "Nothing was committed." }' "$RESULTS"
+if [ "$committed" = 1 ] && [ "$replace" = 1 ]; then
+  echo "Commit an update with: git commit --no-verify. The platform's own hook blocks changes to .platform/."
+fi
+# The hooks work from now on, and they refuse commits to the main branch.
+settings_load project/settings
+if [ "$committed" = 0 ] && git rev-parse -q --verify HEAD >/dev/null && ref=$(main_ref) &&
+  [ "$(git symbolic-ref -q --short HEAD)" = "$(main_name "$ref")" ]; then
+  echo "Commit it on a branch, because the platform's hooks refuse commits to $(main_name "$ref"): git switch -c add-platform"
+fi
+if grep -q "^unchecked$TAB" "$RESULTS"; then
+  echo
+  echo "Do this by hand:"
+  cawk -F '\t' '$1 == "unchecked" { print "  " $3 ": " $4 ".\n    " $5 }' "$RESULTS"
+  cawk -F '\t' '$1 == "unchecked" && $5 ~ /adapters/ { print $3 }' "$RESULTS" | while IFS= read -r name; do
+    printf '\nThe entries for %s:\n\n' "$name"
+    if [ -f ".platform/adapters/$name" ]; then sed 's/^/  /' ".platform/adapters/$name"; fi
+    if [ -f "$left/$name" ]; then
+      printf '\nThey replace the previous ones. Remove those of these that are still in it:\n\n'
+      sed 's/^/  /' "$left/$name"
+    fi
+  done
+fi
+if [ "$setup" -ne 0 ]; then
+  echo
+  echo "The files are in place, but setup failed. Fix what it printed above, and run .platform/bin/setup again."
+  exit 1
+fi
+if [ "$committed" = 0 ]; then
+  echo
+  echo "Next, start a new agent session and ask it to onboard this repo."
+fi
+exit 0

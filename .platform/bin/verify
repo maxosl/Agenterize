@@ -39,14 +39,7 @@ fi
 need_tools
 
 # Two runs at once would mix up their results.
-running=$STATE/verify.pid
-undo() { [ "$(cat "$running" 2>/dev/null)" != $$ ] || rm -f "$running"; }
-if ! (set -C; echo $$ >"$running") 2>/dev/null; then
-  if other=$(cat "$running") && [ -n "$other" ] && kill -0 "$other" 2>/dev/null; then
-    broke "verify is already running here, as process $other" "Wait for it. If that process is something else, delete $running"
-  fi
-  echo $$ >"$running" || broke "can't write to $STATE"
-fi
+only_one
 
 need_settings "$head"
 settings_changed >"$SCRATCH/custom"

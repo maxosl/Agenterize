@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 3: the finish check, staged changes, speed, and every shell and awk.
+# The finish check, staged changes, speed, and every shell and awk.
 . "$(dirname "$0")/lib.sh"
 
 R=$WORK/repo

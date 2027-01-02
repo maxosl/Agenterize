@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 5: pre-commit, with real commits.
+# Pre-commit, with real commits.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/hooks.inc"
 

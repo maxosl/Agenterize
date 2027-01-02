@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 4: the indexes, the headers and the templates.
+# The indexes, the headers and the templates.
 . "$(dirname "$0")/lib.sh"
 
 R=$WORK/repo

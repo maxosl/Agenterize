@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 8: install into new and existing repos.
+# Install into new and existing repos.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/install.inc"
 

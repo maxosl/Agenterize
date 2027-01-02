@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 7: an event-based service, and a job that is killed halfway.
+# An event-based service, and a job that is killed halfway.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/fault.inc"
 

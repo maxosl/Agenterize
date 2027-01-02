@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 5: the secret scan in pre-commit, and merges.
+# The secret scan in pre-commit, and merges.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/hooks.inc"
 

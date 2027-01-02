@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 2: the platform's container and its runner.
+# The platform's container and its runner.
 . "$(dirname "$0")/lib.sh"
 
 in_repo() { (cd "$1" && PLATFORM=$1/.agentize sh -c '. "$PLATFORM/lib/common.sh"; start test; eval "$1"' sh "$2"); }

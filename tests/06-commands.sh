@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 6: what lint and test can answer, several specs, shells, worktrees and interrupts.
+# What lint and test can answer, several specs, shells, worktrees and interrupts.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/verify.inc"
 ready node; names

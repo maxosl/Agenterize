@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 5: setup, doctor and the probe.
+# Setup, doctor and the probe.
 . "$(dirname "$0")/lib.sh"
 
 setup() { (cd "$R" && $SH .agentize/bin/setup 2>&1); }

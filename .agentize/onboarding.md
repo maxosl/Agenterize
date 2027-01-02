@@ -49,5 +49,5 @@ prefer. Choose from their answers and what is available, or by yourself if nobod
 answers, and record it in `.agentize/project/decisions/`. Fill in all four commands now. They must
 succeed while there is nothing to run, lint or test, so `test` writes a valid result
 file with no tests. A repo is empty if it holds only the platform, a README and a
-licence. In a clone of the platform's own repository, ignore `install`, `tests/`,
-`Spec/` and `Plan/`.
+licence. In a clone of the platform's own repository, ignore `install` and
+`tests/`.

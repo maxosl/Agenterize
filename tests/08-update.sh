@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 8: updates, refusals and failures of install.
+# Updates, refusals and failures of install.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/install.inc"
 

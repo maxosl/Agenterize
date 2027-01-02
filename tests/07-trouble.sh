@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 7: interrupts, crashes and wrong calls.
+# Interrupts, crashes and wrong calls.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/fault.inc"
 

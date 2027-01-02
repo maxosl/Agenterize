@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 3: guard's rules for commands and edits. guard/*.txt hold the commands. They are only
+# Guard's rules for commands and edits. guard/*.txt hold the commands. They are only
 # ever given to guard as text, and never run.
 # The repo can't be in /tmp, because guard allows deleting anything there.
 TEST_ROOT=${XDG_CACHE_HOME:-$HOME/.cache}

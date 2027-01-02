@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 5: pre-push, and what install adds.
+# Pre-push, and what install adds.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/hooks.inc"
 

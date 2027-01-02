@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 7: Docker fails, is slow, or the container disappears. A stand-in before the real docker
+# Docker fails, is slow, or the container disappears. A stand-in before the real docker
 # command does that. Whatever happens, fault must never say "restored" if it isn't.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/fault.inc"

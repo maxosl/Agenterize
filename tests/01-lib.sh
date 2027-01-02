@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 1: shared code, formats and the code version.
+# Shared code, formats and the code version.
 . "$(dirname "$0")/lib.sh"
 
 # in_repo <repo> <script>: runs shell code with common.sh loaded, in shell $SH.

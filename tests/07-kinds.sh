@@ -1,5 +1,5 @@
 #!/bin/sh
-# Step 7: each kind of failure is visible from outside, and gone afterwards.
+# Each kind of failure is visible from outside, and gone afterwards.
 . "$(dirname "$0")/lib.sh"
 . "$SOURCE/tests/fault.inc"
 
